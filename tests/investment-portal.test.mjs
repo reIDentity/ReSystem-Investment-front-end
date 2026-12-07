@@ -327,27 +327,37 @@ test('a refused choice stays open with the backend message and can be retried', 
   assert.ok(view.getByText('No one has joined with your link yet.'));
 });
 
-// ---------- Account menu entry ----------
-function shell(portal) {
+// ---------- Main navigation entry ----------
+function shell(portal, page = 'home') {
   const { InvestorShell } = clientRenderer({
     './PlatformProvider': { usePlatform: () => ({ user: { id: 'u1', name: 'Synthetic QA', wallet, kycStatus: 'not_requested' }, live: true, portal, prefetch() {} }), useResource: () => resource({ items: [], nextCursor: null }) },
     '../ActionFeedback': { useActionFeedback: () => ({ notify() {}, registerDialog: () => () => {}, available: true }), useFeedbackMessage() {} },
     'next/image': props => React.createElement('img', { alt: props.alt }),
-    'next/navigation': { usePathname: () => '/invest/home', useRouter: () => ({ replace() {}, refresh() {} }) },
-    'next/link': ({ href, children }) => React.createElement('a', { href }, children),
+    'next/navigation': { usePathname: () => `/invest/${page}`, useRouter: () => ({ replace() {}, refresh() {} }) },
+    'next/link': ({ href, children, 'aria-current': current }) => React.createElement('a', { href, 'aria-current': current }, children),
     '@/components/Logo': { Logo: () => null },
     '@/lib/platform/client': { api: async () => ({}) },
   }).load('src/components/invest/InvestorUI.tsx');
-  return render(React.createElement(InvestorShell, { title: 'Home', subtitle: 'x', page: 'home' }, null));
+  return render(React.createElement(InvestorShell, { title: 'Home', subtitle: 'x', page }, null));
 }
+const navLinks = view => [...view.getByRole('navigation', { name: 'Investor navigation' }).querySelectorAll('a')];
 
-test('Referrals is an account-menu item; the six navigation tabs are unchanged', () => {
+test('Referrals is a main navigation tab after My earnings and is not duplicated in the account menu', () => {
   const view = shell(true);
-  const nav = view.getByRole('navigation', { name: 'Investor navigation' });
-  assert.deepEqual([...nav.querySelectorAll('a')].map(a => a.textContent), ['Home', 'Explore', 'My earnings', 'Wallet', 'Activity', 'Support']);
-  assert.equal(view.queryByRole('link', { name: 'Referrals' }), null);
+  assert.deepEqual(navLinks(view).map(a => a.textContent), ['Home', 'Explore', 'My earnings', 'Referrals', 'Wallet', 'Activity', 'Support']);
+  assert.equal(navLinks(view)[3].getAttribute('href'), '/invest/referrals');
+  assert.equal(navLinks(view)[3].getAttribute('aria-current'), null);
+  assert.equal(navLinks(view)[0].getAttribute('aria-current'), 'page');
+  assert.equal(view.container.querySelector('header').className, 'iv-header iv-header-referrals');
   fireEvent.click(view.getByRole('button', { name: /Synthetic QA/ }));
-  assert.equal(view.getByRole('link', { name: 'Referrals' }).getAttribute('href'), '/invest/referrals');
+  const menu = view.getByText('Verification: Not requested').parentElement;
+  assert.deepEqual([...menu.querySelectorAll('a')].map(a => a.textContent), ['Resale marketplace', 'Back to website']);
+  assert.equal(view.container.querySelectorAll('a[href="/invest/referrals"]').length, 1);
+});
+
+test('the Referrals tab is the current page on /invest/referrals', () => {
+  const view = shell(true, 'referrals');
+  assert.deepEqual(navLinks(view).filter(a => a.getAttribute('aria-current') === 'page').map(a => a.textContent), ['Referrals']);
 });
 
 // ---------- INVESTMENT_PORTAL_ENABLED off (production until the portal backend ships) ----------
@@ -405,8 +415,10 @@ test('/invest/referrals is the normal not-found page with the flag off and rende
   assert.equal(on.connected(), 1);
 });
 
-test('with the flag off the account menu has no Referrals item and keeps its original links', () => {
+test('with the flag off the navigation keeps its six original tabs and the account menu its original links', () => {
   const view = shell(false);
+  assert.deepEqual(navLinks(view).map(a => a.textContent), ['Home', 'Explore', 'My earnings', 'Wallet', 'Activity', 'Support']);
+  assert.equal(view.container.querySelector('header').className, 'iv-header');
   fireEvent.click(view.getByRole('button', { name: /Synthetic QA/ }));
   assert.equal(view.queryByRole('link', { name: 'Referrals' }), null);
   const menu = view.getByText('Verification: Not requested').parentElement;
