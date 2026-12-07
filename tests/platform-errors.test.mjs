@@ -32,7 +32,7 @@ test('flat BFF and Nest error shapes have the same safe, actionable meaning', ()
 
 test('validation arrays identify the field without echoing submitted data', () => {
   for (const body of [{ message: ['quantity must be a string'] }, { error: { message: { message: ['quantity must be a string'] } } }]) {
-    assert.match(platformErrorMessage(body, 400), /whole fraction quantity/);
+    assert.match(platformErrorMessage(body, 400), /whole number of shares/);
   }
   assert.equal(platformErrorMessage({ message: ['privateField contains a private submitted value'] }, 400), 'Some details are invalid. Check the form and try again.');
 });
@@ -68,4 +68,51 @@ test('interrupted writes never assert failure or unchanged funds and never retry
   await assert.rejects(api('support',{method:'POST',body:{subject:'Synthetic'}}),/may already be saved.*check before repeating/);
   assert.equal(writes,2);
  }
+});
+
+// Approved audit items Q3, Q14 and Q15: plain wording, real refusal reasons and transient reads.
+test('Q14: reads that fail for no specific reason are marked transient; known reasons and writes are not', async () => {
+  const { api, PlatformError } = clientRenderer().load('src/lib/platform/client.ts');
+  const cases = [
+    [async () => { throw new Error('offline'); }, true, /^We couldn’t reach reSystem\. Check your connection and try again\.$/],
+    [async () => new Response('<html>gateway</html>', { status: 200 }), true, /^We couldn’t load this right now\. Refresh the page and try again\.$/],
+    [async () => Response.json({ error: { message: 'Prisma internals' } }, { status: 502 }), true, /^reSystem is temporarily unavailable\. Please try again shortly\.$/],
+    [async () => Response.json({ error: { reason: 'MC_PHASE_LEFT' } }, { status: 409 }), false, /not enough shares left/],
+    [async () => Response.json({ error: { message: 'INFRA read unavailable' } }, { status: 503 }), false, /INFRA data is temporarily unavailable/],
+    [async () => Response.json({}, { status: 401 }), false, /session expired/],
+  ];
+  for (const [fetcher, transient, message] of cases) {
+    globalThis.fetch = fetcher;
+    await assert.rejects(api('wallet'), error => { assert.ok(error instanceof PlatformError); assert.equal(error.transient, transient); assert.match(error.message, message); return true; });
+  }
+  globalThis.fetch = async path => String(path).endsWith('/auth/session') ? Response.json({ authenticated: true, kind: 'investor', csrfToken: 'synthetic' }) : Response.json({}, { status: 503 });
+  await assert.rejects(api('support', { method: 'POST', body: {} }), error => { assert.equal(error.transient, false); assert.match(error.message, /may already be saved/); return true; });
+});
+
+test('Q3/Q15: purchase refusals show the real reason in the glossary words; 403 never sends investors to reconnect', () => {
+  const { platformErrorMessage } = clientRenderer().load('src/lib/platform/errors.ts');
+  const message = text => platformErrorMessage({ error: { message: { message: text } } }, 403);
+  assert.equal(message('Complete identity verification (KYC) in reID before buying.'), 'Verify your identity in reID before buying. Open reID, finish verification, then try again.');
+  assert.match(message('This sale tier is open to approved HNI investors only. Contact support to join the waitlist.'), /approved HNI investors only\. Contact Support/);
+  assert.match(platformErrorMessage({ message: 'This project is coming soon.' }, 400), /coming soon\. Purchases open when it launches/);
+  assert.equal(platformErrorMessage({ message: 'The minimum purchase for this project is 5 blocks.' }, 400), 'The minimum purchase for this project is 5 shares. Choose a larger quantity.');
+  assert.equal(platformErrorMessage({ message: 'The minimum purchase for this project is 1 block.' }, 400), 'The minimum purchase for this project is 1 share. Choose a larger quantity.');
+  assert.match(platformErrorMessage({ message: 'You cannot use your own referral code.' }, 400), /own referral code/);
+  const forbidden = platformErrorMessage({}, 403);
+  assert.doesNotMatch(forbidden, /reconnect|permission/i);
+  assert.match(forbidden, /Contact Support/);
+  assert.doesNotMatch(platformErrorMessage({}, 500), /platform/i);
+  assert.match(platformErrorMessage({ message: 'That quantity is not available; it exceeds the unsold primary supply.' }, 400), /unsold shares/);
+  for (const body of [{ message: ['quantity must be a string'] }, { message: ['asset must be one of'] }, { message: ['recipient must be an address'] }]) assert.doesNotMatch(platformErrorMessage(body, 400), /fraction|reAED|INFRA/);
+  assert.doesNotMatch(platformErrorMessage({ message: 'Payment asset required' }, 400), /reAED/);
+});
+
+test('Q15: investor-facing API reasons use shares, early access and fee coin', async () => {
+  const { publicApiError } = await import('../src/lib/public-api-errors.ts');
+  const text = reason => publicApiError({ error: { reason } }).message;
+  assert.match(text('MC_WHITELIST_ONLY'), /early-access/);
+  assert.match(text('PHASE_PRIVATE'), /early-access/);
+  assert.match(text('PHASE_CAPACITY'), /shares remaining/);
+  assert.match(text('MC_NO_GAS'), /fee coin \(BNB, ETH or TRX\)/);
+  for (const reason of ['MC_WHITELIST_ONLY', 'PHASE_PRIVATE', 'PHASE_CAPACITY', 'MC_NO_GAS', 'INSUFFICIENT_GAS', 'INDEXER_NOT_READY']) assert.doesNotMatch(text(reason), /whitelist|blocks|fraction|network coin|indexer|tBNB/i, reason);
 });
