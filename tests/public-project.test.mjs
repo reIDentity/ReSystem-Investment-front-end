@@ -2,6 +2,7 @@ import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { readFileSync } from 'node:fs';
 import { clientRenderer } from './client-renderer.mjs';
 import { safeInvestorPath } from '../src/lib/auth/security.ts';
 
@@ -158,4 +159,18 @@ test('anonymous multichain reads use only the public supply and chains endpoints
   await readPublicChains();
   assert.deepEqual(calls.map(c => c.url), [`/api/platform/projects/${id}/supply`, '/api/platform/chains']);
   for (const { options } of calls) { assert.equal(options.credentials, 'omit'); assert.equal(options.method, 'GET'); }
+});
+
+test('a public multichain project reads its revenue anonymously into the same slots and rejects malformed data (Q10)', async () => {
+  const calls = [];
+  const days = Array.from({ length: 30 }, (_, n) => ({ date: `2026-11-${String(n + 1).padStart(2, '0')}`, usdtMicros: '0' }));
+  const body = { projectId: id, fresh: true, complete: true, readAt: '2026-12-07T00:00:00Z', totals: { fundedUsdtMicros: '0', claimedUsdtMicros: '0', unclaimedUsdtMicros: '0', last30DaysUsdtMicros: '0', todayUsdtMicros: '0', monthUsdtMicros: '0' }, days, payments: [], paymentsTruncated: false };
+  globalThis.fetch = async (url, options) => { calls.push({ url, options }); return Response.json(body); };
+  assert.equal((await readPublicProject(id, 'multichain-revenue')).projectId, id);
+  assert.deepEqual(calls.map(c => c.url), [`/api/platform/projects/${id}/multichain/revenue`]);
+  assert.equal(calls[0].options.credentials, 'omit');
+  globalThis.fetch = async () => Response.json({ ...body, totals: null });
+  await assert.rejects(readPublicProject(id, 'multichain-revenue'));
+  const source = readFileSync(new URL('../src/components/invest/PublicProject.tsx', import.meta.url), 'utf8');
+  assert.match(source, /networkRevenue=\{networkRevenue\}/);
 });

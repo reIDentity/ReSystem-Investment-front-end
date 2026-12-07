@@ -165,7 +165,7 @@ export function MultichainProduct({ id }: { id: string }) {
 
   return (
     <InvestorShell page="product" title={p?.title || "Project details"} subtitle="One project, available on several test networks. Shares bought on any network come from the same supply.">
-      <DataState loading={project.isLoading || supply.isLoading} error={project.error || supply.error} onRetry={() => { void project.mutate(); void supply.mutate(); }} />
+      <DataState label="Loading this project…" loading={project.isLoading || supply.isLoading} error={project.error || supply.error} onRetry={() => { void project.mutate(); void supply.mutate(); }} />
       <div className={`iv-product-detail iv-pd-page ${styles.content}`}>
         <ProjectOverview
           project={project}

@@ -216,7 +216,7 @@ export function InvestorReferrals() {
   const showLedger = !bothFailed && (data ? eligible || rows.length > 0 || Boolean(cursor) : !summary.isLoading);
   return (
     <InvestorShell page="referrals" title="Referrals" subtitle="Share your link and earn when the investors you refer buy shares">
-      <DataState loading={summary.isLoading} error={summary.error} onRetry={() => { void summary.mutate(); if (ledger.error) void ledger.mutate(); }} />
+      <DataState label="Loading your referrals…" loading={summary.isLoading} error={summary.error} onRetry={() => { void summary.mutate(); if (ledger.error) void ledger.mutate(); }} />
       {data ? (
         <Panel className="iv-mcw-summary">
           <p className="iv-eyebrow">YOUR REFERRAL LINK</p>
@@ -242,7 +242,7 @@ export function InvestorReferrals() {
       {data && (eligible || data.tier2.length) ? <People title="Second tier" people={data.tier2} empty="No second-tier referrals yet." /> : null}
       {showLedger ? (
         <Panel title="Commissions">
-          <DataState loading={ledger.isLoading} error={ledger.error} onRetry={() => void ledger.mutate()} empty={Boolean(ledger.data && !ledger.error && rows.length === 0)}>No commissions yet.</DataState>
+          <DataState label="Loading your commissions…" loading={ledger.isLoading} error={ledger.error} onRetry={() => void ledger.mutate()} empty={Boolean(ledger.data && !ledger.error && rows.length === 0)}>No commissions yet.</DataState>
           {rows.length ? (
             <div className="iv-table-scroll">
               <table className="iv-mcw-table iv-referral-ledger">

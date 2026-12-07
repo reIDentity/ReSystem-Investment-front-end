@@ -419,6 +419,8 @@ export function MultichainEarnings() {
               <tbody>
                 {h.chains.map((c) => {
                   const claimable = atomic(c.claimableAtomic) ? BigInt(c.claimableAtomic) : 0n;
+                  // Only a verified zero reads "Nothing to claim yet"; an unknown amount stays a disabled "Claim" (Q4).
+                  const nothing = atomic(c.claimableAtomic) && claimable === 0n;
                   return (
                     <tr key={c.chainId}>
                       <td data-label="Network">{networkName(c.network)}</td>
@@ -427,7 +429,7 @@ export function MultichainEarnings() {
                       <td data-label="Claimed so far">{amount(c.claimedAtomic, c.usdtDecimals, "USDT")}</td>
                       <td>
                         <button type="button" className="iv-button iv-small iv-primary" disabled={claimable === 0n} onClick={() => setClaim({ command: { type: "CLAIM", projectId: h.projectId, chainId: c.chainId }, network: networkName(c.network) })}>
-                          Claim
+                          {nothing ? "Nothing to claim yet" : "Claim"}
                         </button>
                       </td>
                     </tr>

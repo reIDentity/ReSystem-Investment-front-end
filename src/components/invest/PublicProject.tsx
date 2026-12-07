@@ -2,13 +2,14 @@
 import Link from "next/link";
 import { useState } from "react";
 import useSWR from "swr";
-import type { ChainsResponse, ProjectSupplyResponse, SalePhasesResponse } from "@/lib/platform/api.generated";
+import type { ChainsResponse, MultichainRevenueResponse, ProjectSupplyResponse, SalePhasesResponse } from "@/lib/platform/api.generated";
 import type { Project, ProjectState, RewardView } from "@/lib/platform/types";
 import { percentage } from "@/lib/platform/money";
 import { publicIpfsUrl } from "@/lib/platform/media";
 import { projectContributionPath, PublicProjectError, publicSale, readPublicChains, readPublicProject } from "@/lib/platform/public-project";
 import { multichainNetworks, multichainSaleLimit, multichainState, phasedView } from "@/lib/platform/multichain-view";
 import { COMING_SOON_NOTICE, isComingSoon } from "@/lib/platform/portal";
+import { multichainRevenue } from "@/lib/platform/landing-data";
 import { ActionFeedbackProvider } from "../ActionFeedback";
 import { Asset, DataState, InvestorLogo, Panel } from "./InvestorUI";
 import { ProjectOverview, SupplyTiles } from "./ProjectOverview";
@@ -26,6 +27,8 @@ function ProjectPage({ id, initialProject }: { id: string; initialProject?: Proj
   const phases = useSWR(p?.businessOpportunity && !multichain ? ["public-project-phases", id] : null, () => readPublicProject<SalePhasesResponse>(id, "phases"), readOptions);
   const shared = useSWR(multichain ? ["public-project-supply", id] : null, () => readPublicProject<ProjectSupplyResponse>(id, "supply"), readOptions);
   const chains = useSWR(multichain ? ["public-chains"] : null, () => readPublicChains<ChainsResponse>(), { ...readOptions, refreshInterval: 0 });
+  // Multichain projects: the public revenue endpoint fills the same revenue slots as the signed-in page (Q10).
+  const networkRevenueRead = useSWR(multichain ? ["public-project-multichain-revenue", id] : null, () => readPublicProject<MultichainRevenueResponse>(id, "multichain-revenue"), readOptions);
   const [now] = useState(() => Date.now());
   const sharedSupply = shared.error ? undefined : shared.data;
   const infra = publicSale(p, state.error ? undefined : state.data, phases.error ? undefined : phases.data);
@@ -40,6 +43,8 @@ function ProjectPage({ id, initialProject }: { id: string; initialProject?: Proj
   const nativePrice = multichain ? null : infra.nativePrice;
   const networks = multichain && sharedSupply && chains.data && !chains.error ? multichainNetworks(sharedSupply, chains.data.chains) : undefined;
   const noRevenue = { data: undefined, isLoading: false, error: undefined, mutate: () => undefined };
+  const revenueData = networkRevenueRead.error ? undefined : networkRevenueRead.data;
+  const networkRevenue = multichain ? { data: p && sharedSupply && revenueData ? multichainRevenue(p, revenueData, /^[0-9]+$/.test(sharedSupply.sold) ? BigInt(sharedSupply.sold) : 0n, Math.max(now, Date.parse(revenueData.readAt) || 0)) : null, isLoading: networkRevenueRead.isLoading, error: networkRevenueRead.error, mutate: () => networkRevenueRead.mutate() } : undefined;
   const supplyState = multichain ? { data: supply, error: shared.error, isLoading: shared.isLoading, mutate: () => shared.mutate() } : { ...state, data: supply };
   const total = supply?.maxFractions ?? p?.maxFractions;
   const signIn = projectContributionPath(id);
@@ -50,9 +55,9 @@ function ProjectPage({ id, initialProject }: { id: string; initialProject?: Proj
     <header className={`iv-header iv-public-header ${styles.publicHeader}`}><Link href="/" aria-label="reSystem Investment website"><InvestorLogo /></Link><nav aria-label="Project navigation"><Link href="/#where">All projects</Link></nav><Link className="iv-button iv-primary" href={signIn} prefetch={false}>Connect with reID</Link></header>
     <div className={`iv-page-heading iv-public-heading ${styles.publicHeading}`}><div><h1>{p?.title ?? (unavailable ? "Project unavailable" : "Project details")}</h1><p>Explore the project. Connect with reID when you’re ready to invest.</p></div>{p && !comingSoon && <div className="iv-heading-actions"><Link className="iv-button iv-primary" href={signIn} prefetch={false}>Contribute</Link></div>}</div>
     <main className={`iv-content ${styles.publicMain}`}>
-      <DataState publicView loading={project.isLoading} error={project.error} onRetry={() => void project.mutate()} />
+      <DataState publicView label="Loading this project…" loading={project.isLoading} error={project.error} onRetry={() => void project.mutate()} />
       {p && <div className={`iv-product-detail iv-pd-page ${styles.content}`}>
-        <ProjectOverview allocationLoading={multichain ? shared.isLoading : phases.isLoading} publicView project={{ ...project, data: p }} state={supplyState} revenue={multichain ? noRevenue : revenue} saleLimit={limit} supplyTotal={total} nativePrice={nativePrice} usdtPrice={usdtPrice} issuedPercent={issued} view={view} networks={networks} />
+        <ProjectOverview allocationLoading={multichain ? shared.isLoading : phases.isLoading} publicView project={{ ...project, data: p }} state={supplyState} revenue={multichain ? noRevenue : revenue} networkRevenue={networkRevenue} saleLimit={limit} supplyTotal={total} nativePrice={nativePrice} usdtPrice={usdtPrice} issuedPercent={issued} view={view} networks={networks} />
         <Panel className={`iv-invest-panel ${styles.choosePanel}`}>
           <div id="invest" className="iv-invest-anchor" />
           <div className={styles.chooseLayout}>

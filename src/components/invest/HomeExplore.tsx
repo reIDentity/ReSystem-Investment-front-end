@@ -99,7 +99,7 @@ export function InvestorExplore() {
   return <InvestorShell page="explore" title="Explore projects" subtitle="Pick a project to see what it does, how it earns and what you could get">
     <div className="iv-explore-page">
       <div className="iv-tabs iv-categories" role="tablist" aria-label="Project category">{categories.map(name => <button key={name} role="tab" aria-selected={category === name} onClick={() => setCategory(name)}>{name}</button>)}</div>
-      <DataState loading={projects.isLoading} error={projects.error} onRetry={() => void projects.mutate()} />
+      <DataState label="Loading projects…" loading={projects.isLoading} error={projects.error} onRetry={() => void projects.mutate()} />
       {ready && shown.length === 0 ? <section className="iv-explore-empty"><h2>Discover your next investment</h2><p>Published projects will appear here when they’re ready.</p></section> : null}
       <div className="iv-products iv-explore-grid">{shown.map(project => <ProjectCard key={project.id} project={project} ownedQuantity={holdings.get(project.id)} />)}</div>
       {!filtering && projects.data && !projects.error && (cursor || projects.data.nextCursor) ? <div className="iv-explore-pagination"><div>{cursor ? <button className="iv-button" onClick={() => setCursor(null)}>First page</button> : null}{projects.data.nextCursor ? <button className="iv-button iv-primary" onClick={() => setCursor(projects.data!.nextCursor)}>Next projects →</button> : null}</div></div> : null}

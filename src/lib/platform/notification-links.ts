@@ -12,10 +12,12 @@ const projectHref = new RegExp(`^/projects/(${ID})$`);
 const referralHref = /^\/(?:invest\/)?referrals(?:[/?#]|$)/;
 const activityHref = /^\/invest\/activity(?:[?#]|$)/;
 const intentKey = new RegExp(`^intent:(${ID}):`);
-// Referral notices: a commission waiting for the shares-or-cash choice, and a
-// cash payout that was sent or rejected.
-const commissionKey = /^commission:/;
-const referralKey = /^(?:cashclaim|referral|cash-payout|cashpayout):/;
+// Referral notices from the backend (all with href /invest/referrals):
+// referral:choice:<commissionId> (a commission needs the shares-or-cash choice),
+// referral:cash-paid:<claimId> and referral:cash-rejected:<claimId>.
+// A backend without these notices simply sends none; any other key falls through.
+const choiceKey = new RegExp(`^referral:choice:${ID}$`);
+const referralKey = new RegExp(`^referral:(?:cash-paid|cash-rejected):${ID}$`);
 
 export function notificationLink(href: string, eventKey?: string | null): NotificationLink {
   const key = typeof eventKey === "string" ? eventKey : "";
@@ -25,7 +27,7 @@ export function notificationLink(href: string, eventKey?: string | null): Notifi
   if (support) return { path: `/invest/support?ticket=${support[1]}`, label: "Open ticket" };
   const project = href.match(projectHref);
   if (project) return { path: `/invest/products/${project[1]}`, label: "View project" };
-  if (commissionKey.test(key)) return { path: "/invest/referrals", label: "Choose payout" };
+  if (choiceKey.test(key)) return { path: "/invest/referrals", label: "Choose payout" };
   if (referralKey.test(key) || referralHref.test(href)) return { path: "/invest/referrals", label: "View referrals" };
   const intent = key.match(intentKey);
   if (intent && activityHref.test(href)) return { path: `/invest/activity?intent=${intent[1]}`, label: "View transaction" };

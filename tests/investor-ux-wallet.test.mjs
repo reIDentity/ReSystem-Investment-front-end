@@ -254,10 +254,16 @@ test('notifications route by destination with matching link labels, and unknown 
     [['/invest/activity', 'intent:abc123:CONFIRMED'], '/invest/activity?intent=abc123', 'View transaction'],
     [['/support/t1'], '/invest/support?ticket=t1', 'Open ticket'],
     [['/projects/p1'], '/invest/products/p1', 'View project'],
-    [['/invest/referrals', 'commission:c1'], '/invest/referrals', 'Choose payout'],
-    [['/invest/activity', 'commission:c1'], '/invest/referrals', 'Choose payout'],
-    [['/invest/referrals', 'cashclaim:k1'], '/invest/referrals', 'View referrals'],
-    [['/invest/activity', 'cashclaim:k1:REJECTED'], '/invest/referrals', 'View referrals'],
+    // Backend referral notices (feat/referral-notices): exact event keys, href /invest/referrals.
+    [['/invest/referrals', 'referral:choice:c1'], '/invest/referrals', 'Choose payout'],
+    [['/invest/activity', 'referral:choice:c1'], '/invest/referrals', 'Choose payout'],
+    [['/invest/referrals', 'referral:cash-paid:k1'], '/invest/referrals', 'View referrals'],
+    [['/invest/referrals', 'referral:cash-rejected:k1'], '/invest/referrals', 'View referrals'],
+    [['/invest/activity', 'referral:cash-rejected:k1'], '/invest/referrals', 'View referrals'],
+    // Unknown referral-like keys still follow only a known href, never a guess.
+    [['/invest/activity', 'referral:other:k1'], '/invest/activity', 'View activity'],
+    [['/invest/referrals', 'referral:other:k1'], '/invest/referrals', 'View referrals'],
+    [['/invest/activity', 'commission:c1'], '/invest/activity', 'View activity'],
     [['/referrals'], '/invest/referrals', 'View referrals'],
     [['/invest/activity'], '/invest/activity', 'View activity'],
     [['https://attacker.invalid/phish', 'something:new'], '/invest/activity', 'View activity'],
@@ -276,7 +282,7 @@ test('the notifications page labels each link by its destination (Q21)', () => {
   const items = [
     { id: 'n1', userId: user.id, eventKey: 'intent:i1:CONFIRMED', title: 'Purchase confirmed', body: 'b', href: '/invest/activity', readAt: null, createdAt: '2026-12-07T08:00:00Z' },
     { id: 'n2', userId: user.id, eventKey: 'support:t1', title: 'Support replied', body: 'b', href: '/support/t1', readAt: null, createdAt: '2026-12-07T08:00:00Z' },
-    { id: 'n3', userId: user.id, eventKey: 'commission:c1', title: 'Commission earned', body: 'b', href: '/invest/referrals', readAt: null, createdAt: '2026-12-07T08:00:00Z' },
+    { id: 'n3', userId: user.id, eventKey: 'referral:choice:c1', title: 'Choose shares or cash', body: 'b', href: '/invest/referrals', readAt: null, createdAt: '2026-12-07T08:00:00Z' },
     { id: 'n4', userId: user.id, eventKey: 'future:kind', title: 'Something new', body: 'b', href: '/somewhere/else', readAt: null, createdAt: '2026-12-07T08:00:00Z' },
   ];
   const { InvestorNotifications } = clientRenderer({
@@ -288,6 +294,19 @@ test('the notifications page labels each link by its destination (Q21)', () => {
   const links = [...view.container.querySelectorAll('a.iv-text-link')].map(a => [a.textContent, a.getAttribute('href')]);
   assert.deepEqual(links, [['View transaction →', '/invest/activity?intent=i1'], ['Open ticket →', '/invest/support?ticket=t1'], ['Choose payout →', '/invest/referrals'], ['View activity →', '/invest/activity']]);
   assert.equal(view.queryByText(/Open relevant activity/), null);
+});
+
+test('referral notices follow the existing transaction preference, labelled as such when referrals are on (Q21)', () => {
+  for (const [portal, label] of [[true, 'Transaction and referral updates'], [false, 'Transaction updates']]) {
+    const { InvestorNotifications } = clientRenderer({
+      './PlatformProvider': { usePlatform: () => ({ user, portal, notify() {} }), useResource: path => resource(path.startsWith('notifications') ? { items: [], nextCursor: null } : path === 'notification-preferences' ? { transactionUpdates: true, supportUpdates: true } : { deliveryEnabled: false }) },
+      './InvestorUI': ui,
+      '@/lib/platform/client': { api: async () => ({}) },
+    }).load('src/components/invest/ActivitySupport.tsx');
+    const view = render(React.createElement(InvestorNotifications));
+    assert.ok(view.getByRole('checkbox', { name: label }));
+    view.unmount();
+  }
 });
 
 test('the header notification popover routes through the same helper with the event key (Q21)', () => {

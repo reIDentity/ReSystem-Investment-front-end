@@ -113,6 +113,6 @@ test('Q15: investor-facing API reasons use shares, early access and fee coin', a
   assert.match(text('MC_WHITELIST_ONLY'), /early-access/);
   assert.match(text('PHASE_PRIVATE'), /early-access/);
   assert.match(text('PHASE_CAPACITY'), /shares remaining/);
-  assert.match(text('MC_NO_GAS'), /fee coin \(BNB, ETH or TRX\)/);
+  assert.match(text('MC_NO_GAS'), /fee coin \(TRX \/ BNB \/ ETH\)/);
   for (const reason of ['MC_WHITELIST_ONLY', 'PHASE_PRIVATE', 'PHASE_CAPACITY', 'MC_NO_GAS', 'INSUFFICIENT_GAS', 'INDEXER_NOT_READY']) assert.doesNotMatch(text(reason), /whitelist|blocks|fraction|network coin|indexer|tBNB/i, reason);
 });

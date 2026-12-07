@@ -60,9 +60,9 @@ export function validPublicResponse(section: string, data: unknown) {
 }
 
 /** Anonymous reads only. Never forward a session or accept an arbitrary API path. */
-export async function readPublicProject<T>(id: string, section: "details" | "chain" | "revenue" | "phases" | "supply" = "details", page = 1): Promise<T> {
-  if (!validProjectId(id) || !["details", "chain", "revenue", "phases", "supply"].includes(section) || !Number.isSafeInteger(page) || page < 1 || page > 100000) throw new PublicProjectError(404);
-  const suffix = section === "details" ? "" : `/${section}${section === "phases" ? `?page=${page}` : ""}`;
+export async function readPublicProject<T>(id: string, section: "details" | "chain" | "revenue" | "phases" | "supply" | "multichain-revenue" = "details", page = 1): Promise<T> {
+  if (!validProjectId(id) || !["details", "chain", "revenue", "phases", "supply", "multichain-revenue"].includes(section) || !Number.isSafeInteger(page) || page < 1 || page > 100000) throw new PublicProjectError(404);
+  const suffix = section === "details" ? "" : section === "multichain-revenue" ? "/multichain/revenue" : `/${section}${section === "phases" ? `?page=${page}` : ""}`;
   return readPublic<T>(`projects/${id}${suffix}`, section, data => section !== "details" || publishedLandingProject(id, data) !== null);
 }
 

@@ -270,8 +270,10 @@ test('multichain earnings total claimable and claimed USDT and claim only networ
   assert.equal(view.getAllByText('1.5 USDT').length, 2);
   assert.equal(view.getAllByText('0.25 USDT').length, 2);
   const buttons = view.getAllByRole('button', { name: 'Claim' });
+  assert.equal(buttons.length, 1);
   assert.equal(buttons[0].disabled, false);
-  assert.equal(buttons[1].disabled, true);
+  // A verified zero says why the button is disabled (Q4).
+  assert.equal(view.getByRole('button', { name: 'Nothing to claim yet' }).disabled, true);
   fireEvent.click(buttons[0]);
   assert.equal(JSON.stringify(claims.at(-1).command), JSON.stringify({ type: 'CLAIM', projectId: 'p1', chainId: 97 }));
   assert.equal(claims.at(-1).network, 'BNB Smart Chain');

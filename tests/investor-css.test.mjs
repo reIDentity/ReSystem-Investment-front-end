@@ -23,9 +23,9 @@ test('L5: on phones the header pill, Explore and Deposit text is at least 12px (
 test('L6: phone tap targets reach 44px with invisible padding and the dialog close button is 44px', () => {
   const tap = css.slice(css.indexOf('/* Phone tap targets (L6)'));
   assert.match(tap, /\.iv-small::after,\.investor-app button\.iv-text-link::after \{ top:min\(0px,calc\(\(100% - 44px\) \/ 2\)\); bottom:min\(0px,calc\(\(100% - 44px\) \/ 2\)\)/);
-  // 32px bell and avatar: 6px above and below make 44px.
-  assert.match(tap, /\.iv-notification::after \{ inset:-6px -3px -6px -6px; \}/);
-  assert.match(tap, /\.iv-account::after \{ inset:-6px -6px -6px -3px; \}/);
+  // 32px bell and avatar: 6px above and below, 3px into the shared 7px gap and 9px outward make 44px x 44px.
+  assert.match(tap, /\.iv-notification::after \{ inset:-6px -3px -6px -9px; \}/);
+  assert.match(tap, /\.iv-account::after \{ inset:-6px -9px -6px -3px; \}/);
   assert.match(tap, /\.iv-modal-heading button \{[^}]*width:44px; height:44px;/);
   // Visible sizes are unchanged.
   assert.match(phone, /\.iv-notification \{ width:32px; height:32px; \}/);

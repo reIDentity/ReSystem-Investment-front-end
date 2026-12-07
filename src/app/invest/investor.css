@@ -921,8 +921,8 @@ textarea.iv-input { resize:vertical; }
   .investor-app .iv-small::after,.investor-app button.iv-text-link::after { top:min(0px,calc((100% - 44px) / 2)); bottom:min(0px,calc((100% - 44px) / 2)); left:0; right:0; }
 }
 @media (max-width:767px) {
-  /* The 32px bell and avatar sit 7px apart: each reaches 44px tall without overlapping the other. */
-  .investor-app .iv-notification::after { inset:-6px -3px -6px -6px; }
-  .investor-app .iv-account::after { inset:-6px -6px -6px -3px; }
+  /* The 32px bell and avatar sit 7px apart: each takes 3px of the gap and grows 9px outward, so both are 44px square without overlapping. */
+  .investor-app .iv-notification::after { inset:-6px -3px -6px -9px; }
+  .investor-app .iv-account::after { inset:-6px -9px -6px -3px; }
   .iv-modal-heading button { display:grid; place-items:center; flex-shrink:0; width:44px; height:44px; padding:0; }
 }

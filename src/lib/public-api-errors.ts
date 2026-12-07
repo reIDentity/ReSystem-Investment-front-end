@@ -12,7 +12,7 @@ const REASONS: Record<string, string> = {
   MC_DRY_RUN: "A network rejected this transaction in a dry run. Check balances, allowances and the sale state, then try again.",
   MC_APPROVE_USDT: "Allow USDT for this project first (step 1), then buy.",
   MC_NO_USDT: "Your wallet does not hold enough USDT on this network.",
-  MC_NO_GAS: "Your wallet needs more of this network’s fee coin (BNB, ETH or TRX) to cover the payment and network fee.",
+  MC_NO_GAS: "Your wallet needs more of this network’s fee coin (TRX / BNB / ETH) to cover the payment and network fee.",
   MC_PENDING: "You already have a purchase waiting on this network. Approve it in reID or wait for it to expire.",
   MC_PHASE_LEFT: "There are not enough shares left in this phase. Choose a smaller quantity.",
   MC_NO_PHASE: "No sale phase is open right now.",
@@ -32,7 +32,7 @@ const REASONS: Record<string, string> = {
   PHASE_CAPACITY: "Choose a quantity within the shares remaining in this phase.",
 
   INSUFFICIENT_GAS:
-    "Add enough of the fee coin (BNB, ETH or TRX) to cover the payment and network fee. USDT cannot pay the network fee.",
+    "Add enough of the fee coin (TRX / BNB / ETH) to cover the payment and network fee. USDT cannot pay the network fee.",
   SALE_CLOSED:
     "This project’s primary sale is closed. Refresh the project to see its current availability.",
   SUPPLY_CHANGED:
