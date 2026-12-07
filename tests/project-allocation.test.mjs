@@ -90,7 +90,7 @@ const named = (document, label) => document.querySelector(`[aria-label="${label}
 
 test('the overview exposes every block state with counts and percentages instead of an unexplained empty grid', () => {
   const { document, text } = render();
-  const availability = named(document, 'Block availability');
+  const availability = named(document, 'Share availability');
   assert.ok(availability, 'the visual key also needs an accessible name');
   assert.match(availability.textContent, /22/);
   assert.match(availability.textContent, /9,978/);
@@ -105,7 +105,7 @@ test('the overview exposes every block state with counts and percentages instead
 
 test('phased overview keeps authoritative purpose totals alongside only the visible phase observations', () => {
   const { document, text } = render({ ...phased, phased: true, view: phaseView });
-  const availability = named(document, 'Block availability');
+  const availability = named(document, 'Share availability');
   assert.match(availability.textContent, /2,946/);
   assert.match(availability.textContent, /4,000/);
   assert.match(availability.textContent, /3,000/);
@@ -152,7 +152,7 @@ test('missing phased observations stay unavailable rather than fabricating the P
   ]) {
     const { document, text } = render(overrides);
     assert.match(text, /unavailable|checking|cannot verify/i);
-    assert.equal(named(document, 'Block availability'), null);
+    assert.equal(named(document, 'Share availability'), null);
     assert.equal(named(document, 'Allocation by purpose'), null);
     assert.doesNotMatch(text, /30\.00%|40\.00%|99\.78%/);
   }
@@ -163,18 +163,20 @@ test('only real open current-phase eligibility enables an investment link', () =
   const props = { ...phased, phased: true, view: { ...phaseView, walletApproved: true }, contributionHref: '#invest' };
   const approved = render(props);
   assert.equal(approved.document.querySelector('a')?.getAttribute('href'), '#invest');
-  assert.match(approved.text, /Your wallet is approved/);
+  assert.match(approved.text, /You are approved for early access/);
+  assert.doesNotMatch(approved.text, /whitelist|blocks/i);
 
   for (const walletApproved of [false, undefined]) {
     const denied = render({ ...props, view: { ...phaseView, walletApproved } });
     assert.equal(denied.document.querySelector('a'), null);
-    assert.match(denied.text, walletApproved === false ? /not whitelisted/ : /access unverified/);
+    assert.match(denied.text, walletApproved === false ? /Early access only.*This phase is for approved early-access investors/ : /Checking early access.*checked when you choose your shares/);
+    assert.doesNotMatch(denied.text, /whitelist|Refresh the project/i);
   }
   for (const status of ['Draft', 'Paused', 'Closed']) {
     const phase = { ...current, status, open: false };
     const closed = render({ ...props, saleLimit: 0n, view: { ...phaseView, walletApproved: true, current: phase, phases: [phase] } });
     assert.equal(closed.document.querySelector('a'), null);
-    assert.match(named(closed.document, 'Block availability').textContent, /Available now0/);
+    assert.match(named(closed.document, 'Share availability').textContent, /Available now0/);
   }
   assert.equal(render({ ...props, contributionHref: 'javascript:alert(1)' }).document.querySelector('a'), null);
   assert.equal(render({ ...props, contributionHref: '/\\external.example' }).document.querySelector('a'), null);
@@ -184,7 +186,7 @@ test('public visitors may connect to check eligibility without being called whit
   const guest = render({ ...phased, phased: true, view: phaseView, publicView: true, contributionHref: '/invest?project=example' });
   assert.equal(guest.document.querySelector('a')?.getAttribute('href'), '/invest?project=example');
   assert.match(guest.text, /Connect to check your access/);
-  assert.doesNotMatch(guest.text, /Your wallet is approved|Your wallet is not whitelisted/);
+  assert.doesNotMatch(guest.text, /approved for early access|for approved early-access investors|whitelist/i);
   assert.match(guest.document.querySelector('[data-allocation-group="whitelist"] small').textContent, /Sign in to check/);
   assert.equal(guest.document.querySelectorAll('button').length, 0, 'design preview switches must never change real access');
 });
@@ -220,7 +222,7 @@ test('expanded, huge and uneven live supplies keep exactly 100 proportional tile
     const { document } = render(observed);
     assert.equal(document.querySelectorAll('[data-allocation-tile]').length, 100);
     assert.match(named(document, 'Allocation by purpose').textContent, /Unallocated/);
-    assert.equal([...named(document, 'Block availability').querySelectorAll('strong')].map(el => BigInt(el.textContent.replaceAll(',', ''))).reduce((sum, value) => sum + value, 0n), total);
+    assert.equal([...named(document, 'Share availability').querySelectorAll('strong')].map(el => BigInt(el.textContent.replaceAll(',', ''))).reduce((sum, value) => sum + value, 0n), total);
   }
 });
 

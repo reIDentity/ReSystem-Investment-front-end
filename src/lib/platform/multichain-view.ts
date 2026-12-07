@@ -34,7 +34,11 @@ export function salePhase(phase: SupplyPhase, now: number): SalePhase {
   };
 }
 
-export function phasedView(supply: ProjectSupplyResponse, now: number): Extract<SalePhasesResponse, { mode: "phased" }> {
+/**
+ * The phase view used by the allocation panels. `walletApproved` is the backend's early-access
+ * answer for the signed-in investor (the quote's `whitelisted`), when the active phase is early access.
+ */
+export function phasedView(supply: ProjectSupplyResponse, now: number, walletApproved?: boolean): Extract<SalePhasesResponse, { mode: "phased" }> {
   const phases = supply.phases.map((phase) => salePhase(phase, now));
   const sum = (whitelist: boolean) => phases.filter((phase) => phase.whitelist === whitelist).reduce((total, phase) => total + BigInt(phase.blocks), 0n);
   const whitelistBlocks = sum(true), publicBlocks = sum(false);
@@ -52,7 +56,41 @@ export function phasedView(supply: ProjectSupplyResponse, now: number): Extract<
     page: 1,
     nextPage: null,
     block: "",
+    ...(walletApproved === undefined ? {} : { walletApproved }),
   };
+}
+
+/**
+ * The early-access answer for the active phase, read from a quote for that phase.
+ * `undefined` while unknown (no quote yet, a different phase, or the backend could not tell).
+ */
+export function earlyAccessAnswer(
+  current: { number: number; whitelist: boolean } | undefined,
+  quote: { phase?: { number: number; whitelist: boolean } | null; whitelisted?: boolean | null } | undefined,
+): boolean | undefined {
+  if (!current?.whitelist || !quote?.phase || quote.phase.number !== current.number || !quote.phase.whitelist) return undefined;
+  return typeof quote.whitelisted === "boolean" ? quote.whitelisted : undefined;
+}
+
+/** Why checkout cannot buy right now, in the backend's refusal order. */
+export type BuyBlock = "coming_soon" | "kyc" | "hni" | "early_access" | null;
+export function buyBlock(notice: "coming_soon" | "kyc" | "hni" | null, earlyAccess: boolean | undefined): BuyBlock {
+  if (notice) return notice;
+  return earlyAccess === false ? "early_access" : null;
+}
+/** The Buy button says why it is disabled. */
+export const BUY_BLOCK_LABELS: Record<Exclude<BuyBlock, null>, string> = {
+  coming_soon: "Coming soon",
+  kyc: "Verify your identity to buy",
+  hni: "Approved HNI investors only",
+  early_access: "Early-access investors only",
+};
+export const EARLY_ACCESS_NOTICE = "This phase is for approved early-access investors.";
+
+/** How long the quoted price is held, e.g. 45 → "45 s", 300 → "5 min". Invalid values show nothing. */
+export function priceHold(seconds: unknown): string | null {
+  if (typeof seconds !== "number" || !Number.isSafeInteger(seconds) || seconds <= 0) return null;
+  return seconds >= 120 && seconds % 60 === 0 ? `${seconds / 60} min` : `${seconds} s`;
 }
 
 export function multichainState(supply: ProjectSupplyResponse): ProjectState {

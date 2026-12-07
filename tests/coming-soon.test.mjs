@@ -104,11 +104,12 @@ test('Explore shows a Coming soon card like the INFRA card, without sale figures
   const { page, requested } = explore([project(live, 'Live', 'LIVE'), project(soon, 'Soon', 'COMING_SOON'), { ...project(old, 'Infra'), deploymentMode: 'INFRA' }]);
   const [liveCard, soonCard, infraCard] = [...page.querySelectorAll('.iv-explore-card')];
   assert.equal(liveCard.querySelector('.iv-tag').textContent, 'Public sale open');
-  assert.match(liveCard.textContent, /25 USDT/); assert.match(liveCard.textContent, /3,963 blocks remaining/);
+  assert.match(liveCard.textContent, /25 USDT/); assert.match(liveCard.textContent, /3,963 shares available at this price/);
+  assert.doesNotMatch(liveCard.textContent, /Reserved|blocks/);
   assert.equal(soonCard.querySelector('.iv-tag').className, 'iv-tag iv-tag-neutral');
   assert.equal(soonCard.querySelector('.iv-tag').textContent, COMING_SOON_LABEL);
   assert.equal(soonCard.querySelector('.iv-product-supply, .iv-progress, .iv-product-revenue'), null);
-  assert.doesNotMatch(soonCard.textContent, /USDT|blocks remaining|issued/);
+  assert.doesNotMatch(soonCard.textContent, /USDT|shares available|sold/);
   assert.equal(soonCard.getAttribute('href'), `/invest/products/${soon}`);
   assert.deepEqual([...soonCard.children].map(node => node.tagName), [...infraCard.children].map(node => node.tagName));
   assert.ok(requested.includes(`projects/${live}/supply`)); assert.ok(!requested.includes(`projects/${soon}/supply`));

@@ -3,12 +3,13 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type {
   ChainsResponse,
   MultichainPortfolioResponse,
+  MultichainRevenueResponse,
   MultichainQuoteResponse,
   MultichainWalletResponse,
   ProjectSupplyResponse,
   TransactionResponse,
 } from "@/lib/platform/api.generated";
-import type { Project, ProjectState, RewardView } from "@/lib/platform/types";
+import type { Project, ProjectState } from "@/lib/platform/types";
 import Link from "next/link";
 import { api, PlatformError } from "@/lib/platform/client";
 import { percentage, safeApproval, units, validWhole } from "@/lib/platform/money";
@@ -18,7 +19,8 @@ import { usePlatform, useResource } from "./PlatformProvider";
 import { Asset as AssetIcon, DataState, InvestorShell, Modal, Panel, Tag } from "./InvestorUI";
 import { ReidApprovalQr } from "./platform/ReidMobile";
 import { ProjectOverview, SupplyTiles, type ProjectNetwork } from "./ProjectOverview";
-import { isOpen, phasedView } from "@/lib/platform/multichain-view";
+import { BUY_BLOCK_LABELS, buyBlock, EARLY_ACCESS_NOTICE, earlyAccessAnswer, isOpen, phasedView, priceHold } from "@/lib/platform/multichain-view";
+import { multichainRevenue } from "@/lib/platform/landing-data";
 import { ShareAllocation } from "./ShareAllocation";
 import { COMING_SOON_LABEL, COMING_SOON_NOTICE, formatShares, HNI_NOTICE, isComingSoon, KYC_NOTICE, lowestQuantity, meetsMinimum, minimumBlocks, purchaseNotice, unitsPerBlockOf } from "@/lib/platform/portal";
 import { parseReferralCode, readReferralCookie } from "@/lib/referral-link";
@@ -26,7 +28,7 @@ import "./MultichainProduct.css";
 import styles from "./ProjectPageDesign.module.css";
 
 type Chain = ChainsResponse["chains"][number];
-type PayOption = { key: string; chainId: number; asset: "USDT" | "NATIVE"; label: string; network: string; balance: string; enough: boolean | null; noFee: boolean; coin: string };
+type PayOption = { key: string; chainId: number; asset: "USDT" | "NATIVE"; label: string; network: string; balance: string; enough: boolean | null; noFee: boolean; coin: string; coinAtomic: bigint | null; coinDecimals: number | null };
 const PLAIN: Record<string, string> = { "bsc-testnet": "BNB Smart Chain", sepolia: "Ethereum", "tron-nile": "TRON" };
 const plainNetwork = (key: string, name: string) => PLAIN[key] ?? name;
 type Asset = "USDT" | "NATIVE";
@@ -52,10 +54,16 @@ const STATUS: Record<string, string> = {
   EXPIRED: "Expired",
   RECONCILIATION_REQUIRED: "Being checked",
 };
+/** One plain sentence per end state that did not go through. */
+const OUTCOME: Record<string, string> = {
+  REJECTED: "Rejected: nothing was charged.",
+  EXPIRED: "Expired: approvals time out after a few minutes. Start again for a fresh price.",
+  FAILED: "Failed: the network did not complete this transaction. The network fee may have been used. Contact Support if you need help.",
+};
 const FINAL = ["CONFIRMED", "INDEXED", "REJECTED", "FAILED", "EXPIRED"];
 const validAtomic = (v: string | null | undefined): v is string => typeof v === "string" && /^[0-9]+$/.test(v);
 const count = (v: string | null | undefined) => (validAtomic(v) ? units(v, 0) : "—");
-const NO_REVENUE = { data: undefined as RewardView | undefined, isLoading: false, error: undefined, mutate: () => undefined };
+const NO_REVENUE = { data: undefined, isLoading: false, error: undefined, mutate: () => undefined };
 const noSubscribe = () => () => undefined;
 const storedReferral = () => readReferralCookie(document.cookie);
 function usdtSix(atomic: string | null, places: number) {
@@ -73,7 +81,7 @@ export function MultichainProduct({ id }: { id: string }) {
   const live = (chains.data?.chains ?? []).filter((c) => deployments.some((d) => d.chainId === c.chainId));
   const wallet = useResource<MultichainWalletResponse>("multichain/wallet", 30000);
   const [payKey, setPayKey] = useState<string | null>(null);
-  const { user, session, portal } = usePlatform();
+  const { user, session, portal, approvalOrigin } = usePlatform();
   // The referral link code (cookie) is read after hydration; typing replaces it for this order.
   // With the Investment Portal flag off the checkout ignores it entirely.
   const storedCode = useSyncExternalStore(noSubscribe, storedReferral, () => null);
@@ -94,8 +102,9 @@ export function MultichainProduct({ id }: { id: string }) {
       const coin = n && validAtomic(n.native.balanceAtomic) ? BigInt(n.native.balanceAtomic) : null;
       const where = plainNetwork(c.network, c.name);
       return [
-        { key: `${c.chainId}:USDT`, chainId: c.chainId, asset: "USDT" as Asset, label: `USDT on ${where}`, network: c.network, balance: n ? `You have ${units(usdt!.toString(), 6, 2)} USDT` : "Balance unavailable", enough: costMicros === null || usdt === null || !n ? null : usdt >= costMicros, noFee: coin === 0n, coin: c.nativeSymbol },
-        { key: `${c.chainId}:NATIVE`, chainId: c.chainId, asset: "NATIVE" as Asset, label: `${c.nativeSymbol} on ${where}`, network: c.network, balance: n && coin !== null ? `You have ${units(coin.toString(), n.native.decimals, 4)} ${c.nativeSymbol}` : "Balance unavailable", enough: coin === null ? null : coin > 0n ? null : false, noFee: false, coin: c.nativeSymbol },
+        { key: `${c.chainId}:USDT`, chainId: c.chainId, asset: "USDT" as Asset, label: `USDT on ${where}`, network: c.network, balance: n ? `You have ${units(usdt!.toString(), 6, 2)} USDT` : "Balance unavailable", enough: costMicros === null || usdt === null || !n ? null : usdt >= costMicros, noFee: coin === 0n, coin: c.nativeSymbol, coinAtomic: coin, coinDecimals: n?.native.decimals ?? null },
+        // A coin payment is checked against the live quote below; until then only an empty balance is known to be short.
+        { key: `${c.chainId}:NATIVE`, chainId: c.chainId, asset: "NATIVE" as Asset, label: `${c.nativeSymbol} on ${where}`, network: c.network, balance: n && coin !== null ? `You have ${units(coin.toString(), n.native.decimals, 4)} ${c.nativeSymbol}` : "Balance unavailable", enough: coin === null ? null : coin > 0n ? null : false, noFee: false, coin: c.nativeSymbol, coinAtomic: coin, coinDecimals: n?.native.decimals ?? null },
       ];
     });
   const pay = options.find((o) => o.key === payKey) ?? options.find((o) => o.asset === "USDT" && o.enough) ?? options.find((o) => o.asset === "USDT") ?? options[0];
@@ -103,10 +112,13 @@ export function MultichainProduct({ id }: { id: string }) {
   const deployment = deployments.find((d) => d.chainId === chain?.chainId);
   const asset: Asset = pay?.asset ?? "USDT";
   const [command, setCommand] = useState<Command | null>(null);
+  const [resume, setResume] = useState<ReviewProgress | undefined>(undefined);
+  // A review closed while still waiting in reID can be reopened from the checkout note.
+  const [waiting, setWaiting] = useState<{ command: Command; progress: ReviewProgress } | null>(null);
+  const revenue = useResource<MultichainRevenueResponse>(`projects/${id}/multichain/revenue`, 60000);
   const p = project.error ? undefined : project.data;
   const s = supply.error ? undefined : supply.data;
   const current = s?.phases.find((ph) => ph.status === "ACTIVE");
-  const view = s ? phasedView(s, now) : undefined;
   const anyOpen = deployments.some((d) => d.saleOpen);
   // Coming soon (with or without the Investment Portal flag): no quantity, payment or buy controls.
   const comingSoon = isComingSoon(p);
@@ -124,6 +136,15 @@ export function MultichainProduct({ id }: { id: string }) {
     15000,
   );
   const q = !quote.error && quote.data?.quantity === quantity && quote.data.asset === asset && quote.data.chainId === chain?.chainId ? quote.data : undefined;
+  // The quote carries the backend's early-access answer for the active phase.
+  const earlyAccess = earlyAccessAnswer(current, q);
+  const view = s ? phasedView(s, now, earlyAccess) : undefined;
+  const block = buyBlock(notice, earlyAccess);
+  // Paying with the network coin: the balance must cover the quoted cost (the network fee comes on top).
+  const coinShort = Boolean(q && pay?.asset === "NATIVE" && pay.coinAtomic !== null && q.decimals === pay.coinDecimals && validAtomic(q.costAtomic) && pay.coinAtomic < BigInt(q.costAtomic));
+  const enoughOf = (o: PayOption) => (o.key === pay?.key && coinShort ? false : o.enough);
+  const hold = q ? priceHold(q.validForSeconds) : null;
+  const networkRevenue = p && s && revenue.data && !revenue.error ? multichainRevenue(p, revenue.data, validAtomic(s.sold) ? BigInt(s.sold) : 0n, Math.max(now, Date.parse(revenue.data.readAt) || 0)) : null;
   const holding = portfolio.error ? undefined : portfolio.data?.items.find((i) => i.projectId === id);
   const perBlock = unitsPerBlockOf(holding) !== 1 ? unitsPerBlockOf(holding) : unitsPerBlockOf(p);
   const shares = (v: string | null | undefined) => (validAtomic(v) ? formatShares(v, perBlock) : "—");
@@ -136,20 +157,21 @@ export function MultichainProduct({ id }: { id: string }) {
   });
   const documents = p?.media?.filter((media) => media.mimeType === "application/pdf" && /^[a-zA-Z0-9]{32,120}$/.test(media.cid)) || [];
   const issuedPercent = s ? percentage(s.sold, s.maxFractions) : "—";
-  const canBuy = Boolean(chain && allowed && q && pay && pay.enough !== false && !(pay.asset === "USDT" && pay.noFee) && !codeInvalid && !comingSoon);
+  const canBuy = Boolean(chain && allowed && q && pay && enoughOf(pay) !== false && !(pay.asset === "USDT" && pay.noFee) && !codeInvalid && !comingSoon && !block);
   function adjust(change: bigint) {
     const next = (valid ? BigInt(quantity) : 0n) + change;
     if (next >= lowest && (change < 0n || (saleLimit !== null && next <= saleLimit))) setQuantity(next.toString());
   }
 
   return (
-    <InvestorShell page="product" title={p?.title || "Project details"} subtitle="One project, available on several networks. Shares bought on any network come from the same supply.">
+    <InvestorShell page="product" title={p?.title || "Project details"} subtitle="One project, available on several test networks. Shares bought on any network come from the same supply.">
       <DataState loading={project.isLoading || supply.isLoading} error={project.error || supply.error} onRetry={() => { void project.mutate(); void supply.mutate(); }} />
       <div className={`iv-product-detail iv-pd-page ${styles.content}`}>
         <ProjectOverview
           project={project}
           state={{ data: state, error: supply.error, isLoading: supply.isLoading, mutate: () => supply.mutate() }}
           revenue={NO_REVENUE}
+          networkRevenue={{ data: networkRevenue, isLoading: revenue.isLoading, error: revenue.error, mutate: () => revenue.mutate() }}
           saleLimit={saleLimit}
           supplyTotal={s?.maxFractions}
           nativePrice={null}
@@ -187,7 +209,7 @@ export function MultichainProduct({ id }: { id: string }) {
                     <input id="buy-quantity" type="text" inputMode="numeric" aria-label="Share quantity" value={quantity} onChange={(event) => setQuantity(event.target.value.replace(/\D/g, ""))} />
                     <button type="button" aria-label="Increase share quantity" disabled={!valid || saleLimit === null || BigInt(quantity) >= saleLimit} onClick={() => adjust(1n)}>+</button>
                   </div>
-                  <span>SHARES</span>
+                  <span>{minBlocks > 1 ? `SHARES · MINIMUM ${minBlocks}` : "SHARES"}</span>
                   {["1", "10", "50"].map((value) => <button type="button" aria-pressed={quantity === value} disabled={saleLimit === null || BigInt(value) > saleLimit || !meetsMinimum(BigInt(value), minBlocks, phaseRemaining)} key={value} onClick={() => setQuantity(value)}>{value}</button>)}
                 </div>
                 {!valid ? <p className="iv-form-error" role="alert">Enter a whole share quantity greater than zero.</p> : !minimumOk ? <p className="iv-form-error" role="alert">{phaseRemaining !== null && phaseRemaining < BigInt(minBlocks) ? `Only ${units(String(phaseRemaining), 0)} shares remain in this phase, so this purchase must be exactly ${units(String(phaseRemaining), 0)}.` : `The minimum purchase for this project is ${minBlocks} ${minBlocks === 1 ? "share" : "shares"}.`}</p> : saleLimit !== null && saleLimit > 0n && !allowed ? <p className="iv-form-error">Choose up to {units(String(saleLimit), 0)} shares.</p> : null}
@@ -202,7 +224,7 @@ export function MultichainProduct({ id }: { id: string }) {
                       <label key={o.key} className={pay?.key === o.key ? "is-selected" : ""}>
                         <input type="radio" name="pay-with" checked={pay?.key === o.key} onChange={() => setPayKey(o.key)} />
                         <span><strong>{o.label}</strong><small>{o.balance}</small></span>
-                        {o.enough === false ? <Link href={`/invest/deposit?network=${o.network}${o.asset === "NATIVE" ? "&asset=fee" : ""}`} className="iv-pay-add">Add money</Link> : null}
+                        {enoughOf(o) === false ? <Link href={`/invest/deposit?network=${o.network}${o.asset === "NATIVE" ? "&asset=fee" : ""}`} className="iv-pay-add">Deposit</Link> : null}
                       </label>
                     ))}
                   </div>
@@ -210,6 +232,7 @@ export function MultichainProduct({ id }: { id: string }) {
                   <p className="iv-muted">{wallet.isLoading ? "Checking your balances…" : "No network is selling this project right now."}</p>
                 )}
                 {pay?.asset === "USDT" && pay.noFee ? <p className="iv-pay-note">You also need a little {pay.coin} for the network fee. <Link href={`/invest/deposit?network=${pay.network}&asset=fee`}>Add {pay.coin}</Link></p> : null}
+                {coinShort && pay ? <p className="iv-pay-note">Your {pay.coin} balance does not cover this total. <Link href={`/invest/deposit?network=${pay.network}&asset=fee`}>Add {pay.coin}</Link></p> : null}
                 <dl>
                   <div><dt>Shares</dt><dd>{valid ? count(quantity) : "—"}</dd></div>
                   <div><dt>Price per share</dt><dd>{current ? `${units(current.priceUsdtMicros, 6)} USDT` : "—"}</dd></div>
@@ -226,13 +249,13 @@ export function MultichainProduct({ id }: { id: string }) {
                   <span>TOTAL</span>
                   <div>
                     <strong aria-live="polite" aria-busy={quote.isLoading}>{q ? `${q.costDisplay} ${q.symbol}` : quote.isLoading ? "Loading…" : "—"}</strong>
-                    <small>{q ? (q.symbol === "USDT" ? `Plus a small network fee in ${chain?.nativeSymbol}` : `${units(q.usdMicros, 6)} USDT at today's rate · plus a small network fee`) : saleLimit === 0n ? "Not on sale right now" : "Choose how many shares"}</small>
+                    <small>{q ? `${q.symbol === "USDT" ? "" : `${units(q.usdMicros, 6)} USDT at today's rate · `}Network fee is paid in addition, from your ${chain?.nativeSymbol ?? "fee coin"} balance${hold ? ` · Price held for ${hold}` : ""}` : saleLimit === 0n ? "Not on sale right now" : "Choose how many shares"}</small>
                   </div>
                 </div>
                 <DataState error={quote.error} onRetry={() => void quote.mutate()} />
                 </>}
-                {comingSoon ? <Tag tone="neutral">{COMING_SOON_LABEL}</Tag> : <button className="iv-button iv-primary iv-full" disabled={!canBuy} onClick={() => chain && q && setCommand({ type: "BUY", projectId: id, chainId: chain.chainId, asset, quantity, amountAtomic: q.costAtomic, ...(referralCode ? { referralCode } : {}) })}>{q && valid ? `Buy ${count(quantity)} ${quantity === "1" ? "share" : "shares"} · ${q.costDisplay} ${q.symbol}` : "Buy shares"}</button>}
-                <p className="iv-muted">{notice === "coming_soon" ? COMING_SOON_NOTICE : saleLimit === 0n ? (current && !anyOpen ? "Sales haven't opened yet." : "There are no shares on sale now.") : notice === "kyc" ? KYC_NOTICE : notice === "hni" ? <>{HNI_NOTICE} <Link className="iv-text-link" href="/invest/support">Contact support</Link> to join the waitlist.</> : "You'll approve the payment in your reID app. The first USDT payment on a network asks you to approve twice."}</p>
+                {comingSoon ? <Tag tone="neutral">{COMING_SOON_LABEL}</Tag> : <button className="iv-button iv-primary iv-full" disabled={!canBuy} onClick={() => { if (!chain || !q) return; setResume(undefined); setCommand({ type: "BUY", projectId: id, chainId: chain.chainId, asset, quantity, amountAtomic: q.costAtomic, ...(referralCode ? { referralCode } : {}) }); }}>{block && saleLimit !== 0n ? BUY_BLOCK_LABELS[block] : q && valid ? `Buy ${count(quantity)} ${quantity === "1" ? "share" : "shares"} · ${q.costDisplay} ${q.symbol}` : "Buy shares"}</button>}
+                <p className="iv-muted">{waiting ? <>{waiting.command.type === "CLAIM" ? "Claim" : "Purchase"} waiting for approval – <button type="button" className="iv-text-link" onClick={() => { setResume(waiting.progress); setCommand(waiting.command); setWaiting(null); }}>Continue</button></> : notice === "coming_soon" ? COMING_SOON_NOTICE : saleLimit === 0n ? (current && !anyOpen ? "Sales haven't opened yet." : "There are no shares on sale now.") : block === "kyc" ? <>{KYC_NOTICE} <a className="iv-text-link" href={approvalOrigin} target="_blank" rel="noopener noreferrer">Verify in reID</a></> : block === "hni" ? <>{HNI_NOTICE} <Link className="iv-text-link" href="/invest/support">Contact support</Link> to join the waitlist.</> : block === "early_access" ? <>{EARLY_ACCESS_NOTICE} <Link className="iv-text-link" href="/invest/support">Ask support about early access</Link></> : "You'll approve the payment in your reID app. The first USDT payment on a network asks you to approve twice."}</p>
                 <small>Returns depend on future revenue. Review the exact transaction before signing.</small>
               </div>
             </div>
@@ -240,16 +263,16 @@ export function MultichainProduct({ id }: { id: string }) {
         </Panel>
 
         {owned && holding ? (
-          <Panel title="Your shares on each network" subtitle={portfolio.data?.tronWallet ? `EVM ${portfolio.data.wallet} · TRON ${portfolio.data.tronWallet}` : undefined}>
+          <Panel title="Your shares on each network" subtitle="Held in your reID wallet">
             <table className="iv-mc-table">
-              <thead><tr><th>Network</th><th>Shares</th><th>Revenue to claim</th><th /></tr></thead>
+              <thead><tr><th>Network</th><th>Shares</th><th>Earnings to claim</th><th /></tr></thead>
               <tbody>
                 {holding.chains.map((h) => (
                   <tr key={h.chainId}>
-                    <td>{chains.data?.chains.find((c) => c.chainId === h.chainId)?.name ?? h.network}</td>
+                    <td>{plainNetwork(h.network, chains.data?.chains.find((c) => c.chainId === h.chainId)?.name ?? h.network)}</td>
                     <td>{shares(h.shares)}</td>
                     <td>{validAtomic(h.claimableAtomic) ? `${units(h.claimableAtomic, h.usdtDecimals)} USDT` : "—"}</td>
-                    <td>{validAtomic(h.claimableAtomic) && BigInt(h.claimableAtomic) > 0n ? <button type="button" className="iv-button" onClick={() => setCommand({ type: "CLAIM", projectId: id, chainId: h.chainId })}>Claim</button> : null}</td>
+                    <td>{validAtomic(h.claimableAtomic) && BigInt(h.claimableAtomic) > 0n ? <button type="button" className="iv-button" onClick={() => { setResume(undefined); setCommand({ type: "CLAIM", projectId: id, chainId: h.chainId }); }}>Claim</button> : null}</td>
                   </tr>
                 ))}
               </tbody>
@@ -260,9 +283,14 @@ export function MultichainProduct({ id }: { id: string }) {
       {command ? (
         <MultichainReview
           command={command}
-          network={live.find((c) => c.chainId === command.chainId)?.name ?? ""}
-          onClose={() => {
+          network={(() => { const c = live.find((item) => item.chainId === command.chainId); return c ? plainNetwork(c.network, c.name) : ""; })()}
+          total={command.type === "BUY" && q && q.costAtomic === command.amountAtomic ? `${q.costDisplay} ${q.symbol}` : undefined}
+          payWith={command.type === "BUY" ? options.find((o) => o.chainId === command.chainId && o.asset === command.asset)?.label : undefined}
+          resume={resume}
+          onClose={(progress) => {
             setCommand(null);
+            setResume(undefined);
+            setWaiting(progress ? { command, progress } : null);
             void supply.mutate();
             void portfolio.mutate();
             void quote.mutate();
@@ -273,27 +301,56 @@ export function MultichainProduct({ id }: { id: string }) {
   );
 }
 
-type Step = { command: Command; intent: TransactionResponse | null; error: string };
+type Step = { command: Command; intent: TransactionResponse | null; error: string; code?: string };
+/** Where a review stands, so a review closed while waiting in reID can be reopened. */
+export type ReviewProgress = { steps: Step[]; index: number };
 const DONE = ["CONFIRMED", "INDEXED"];
+const STILL_PROCESSING_MS = 120000;
 
 function stepLabel(command: Command) {
   if (command.type === "APPROVE_USDT") return "Allow payment (first time only)";
-  if (command.type === "CLAIM") return "Claim your revenue";
+  if (command.type === "CLAIM") return "Claim your earnings";
   return `Buy ${command.quantity} ${command.quantity === "1" ? "share" : "shares"}`;
 }
 
-export function MultichainReview({ command, network, onClose }: { command: Command; network: string; onClose: () => void }) {
+export function MultichainReview({ command, network, onClose, total, payWith, resume }: {
+  command: Command;
+  network: string;
+  /** Called with the review's progress when it is closed while still waiting in reID. */
+  onClose: (progress?: ReviewProgress) => void;
+  /** The quoted total for a purchase, e.g. "100 USDT". */
+  total?: string;
+  /** How a purchase is paid, e.g. "USDT on BNB Smart Chain". */
+  payWith?: string;
+  resume?: ReviewProgress;
+}) {
   const { approvalOrigin } = usePlatform();
   const { notify } = useActionFeedback();
-  const [steps, setSteps] = useState<Step[]>([{ command, intent: null, error: "" }]);
-  const [index, setIndex] = useState(0);
+  const chains = useResource<ChainsResponse>("chains", 0);
+  const wallet = useResource<MultichainWalletResponse>("multichain/wallet", 30000);
+  const portfolio = useResource<MultichainPortfolioResponse>(command.type === "CLAIM" ? "multichain/portfolio" : null, 15000);
+  const [steps, setSteps] = useState<Step[]>(resume?.steps ?? [{ command, intent: null, error: "" }]);
+  const [index, setIndex] = useState(resume?.index ?? 0);
   const [busy, setBusy] = useState(false);
+  // Nothing goes to reID until the investor has seen the summary and chosen "Send to reID".
+  const [sent, setSent] = useState(Boolean(resume));
+  const [confirmClose, setConfirmClose] = useState(false);
+  const [slow, setSlow] = useState<string | null>(null);
   const keys = useRef(new Map<string, string>());
-  const started = useRef(false);
   const step = steps[index];
   const id = step?.intent?.id;
   const status = step?.intent?.status;
   const finished = steps.every((s) => s.intent && DONE.includes(s.intent.status));
+  const chain = chains.error ? undefined : chains.data?.chains.find((c) => c.chainId === command.chainId);
+  const coin = chain?.nativeSymbol;
+  const balances = wallet.error ? undefined : wallet.data?.networks.find((n) => n.chainId === command.chainId && n.status === "ok");
+  const noFeeCoin = Boolean(balances && validAtomic(balances.native.balanceAtomic) && BigInt(balances.native.balanceAtomic) === 0n);
+  const holding = command.type === "CLAIM" && !portfolio.error ? portfolio.data?.items.find((i) => i.projectId === command.projectId)?.chains.find((c) => c.chainId === command.chainId) : undefined;
+  const claimBlocked = command.type === "CLAIM" && noFeeCoin;
+  const purchase = command.type !== "CLAIM";
+  // Closing now would strand a request that reID is still waiting on.
+  const pending = sent && !finished && !step?.error && (busy || (status !== undefined && !FINAL.includes(status)));
+  const processing = status === "BROADCAST" || status === "SUBMITTING";
 
   function update(i: number, patch: Partial<Step>) {
     setSteps((current) => current.map((s, n) => (n === i ? { ...s, ...patch } : s)));
@@ -304,12 +361,12 @@ export function MultichainReview({ command, network, onClose }: { command: Comma
     const name = `${i}:${item.command.type}`;
     if (retry || !keys.current.has(name)) keys.current.set(name, crypto.randomUUID());
     setBusy(true);
-    update(i, { error: "" });
+    update(i, { error: "", code: undefined });
     try {
       const prepared = await api<TransactionResponse>("multichain/transactions", { method: "POST", body: item.command, idempotencyKey: keys.current.get(name)! });
       update(i, { intent: prepared });
-      const sent = prepared.status === "CREATED" ? await api<TransactionResponse>(`multichain/transactions/${prepared.id}/submit`, { method: "POST" }) : prepared;
-      update(i, { intent: sent });
+      const submitted = prepared.status === "CREATED" ? await api<TransactionResponse>(`multichain/transactions/${prepared.id}/submit`, { method: "POST" }) : prepared;
+      update(i, { intent: submitted });
     } catch (e) {
       if (e instanceof PlatformError && e.code === "MC_APPROVE_USDT" && item.command.type === "BUY" && item.command.amountAtomic && !list.some((s) => s.command.type === "APPROVE_USDT")) {
         const allow: Step = { command: { type: "APPROVE_USDT", projectId: item.command.projectId, chainId: item.command.chainId, amountAtomic: item.command.amountAtomic }, intent: null, error: "" };
@@ -320,17 +377,22 @@ export function MultichainReview({ command, network, onClose }: { command: Comma
         await start(i, next);
         return;
       }
-      update(i, { error: e instanceof Error ? e.message : "This couldn't be started. Try again." });
+      update(i, { error: e instanceof Error ? e.message : "This couldn't be started. Try again.", code: e instanceof PlatformError ? e.code : undefined });
     } finally {
       setBusy(false);
     }
   }
 
-  useEffect(() => {
-    if (started.current) return;
-    started.current = true;
+  function send() {
+    if (sent || claimBlocked) return;
+    setSent(true);
     void start(0, steps);
-  });
+  }
+
+  function requestClose() {
+    if (pending) setConfirmClose(true);
+    else onClose();
+  }
 
   useEffect(() => {
     if (!id || !status || FINAL.includes(status) || status === "CREATED") return;
@@ -343,8 +405,8 @@ export function MultichainReview({ command, network, onClose }: { command: Comma
           if (index + 1 < steps.length) {
             setIndex(index + 1);
             void start(index + 1, steps);
-          } else notify(steps[index].command.type === "CLAIM" ? "Revenue claimed." : "Done. Your shares are in your wallet.", { kind: "success" });
-        } else update(index, { error: STATUS[next.status] ?? "This didn't go through." });
+          } else notify(steps[index].command.type === "CLAIM" ? "Earnings claimed." : "Done. Your shares are in your wallet.", { kind: "success" });
+        } else update(index, { error: OUTCOME[next.status] ?? "This didn't go through. Nothing more will happen with this request." });
       } catch {
         return;
       }
@@ -352,29 +414,73 @@ export function MultichainReview({ command, network, onClose }: { command: Comma
     return () => window.clearInterval(timer);
   });
 
-  const title = command.type === "BUY" ? `Buy ${command.quantity} ${command.quantity === "1" ? "share" : "shares"}` : command.type === "APPROVE_USDT" ? "Allow USDT" : "Claim revenue";
+  // Processing that runs well past the usual minute says so, instead of waiting silently.
+  useEffect(() => {
+    if (!processing || !id) return;
+    const key = `${id}:${status}`;
+    const timer = window.setTimeout(() => setSlow(key), STILL_PROCESSING_MS);
+    return () => window.clearTimeout(timer);
+  }, [processing, id, status]);
+  const stillProcessing = processing && slow === `${id}:${status}`;
+
+  const title = command.type === "BUY" ? `Buy ${command.quantity} ${command.quantity === "1" ? "share" : "shares"}` : command.type === "APPROVE_USDT" ? "Allow USDT" : "Claim earnings";
   const url = step?.intent ? safeApproval(step.intent.approvalUrl, approvalOrigin) : null;
+  const claimAmount = holding && validAtomic(holding.claimableAtomic) ? `${units(holding.claimableAtomic, holding.usdtDecimals)} USDT` : "—";
+  const rows: [string, string][] = command.type === "CLAIM"
+    ? [["Network", network || "—"], ["Earnings to claim", claimAmount]]
+    : [
+        ...(command.quantity ? [["Shares", count(command.quantity)] as [string, string]] : []),
+        ["Pay with", payWith ?? (command.asset === "NATIVE" ? `${coin ?? "Fee coin"}${network ? ` on ${network}` : ""}` : `USDT${network ? ` on ${network}` : ""}`)],
+        ...(command.referralCode ? [["Referral code", command.referralCode] as [string, string]] : []),
+      ];
+  const feeLine = `Network fee paid separately in ${coin ?? "the network’s fee coin"}.`;
+  const what = purchase ? "purchase" : "claim";
   return (
-    <Modal title={title} onClose={onClose}>
+    <Modal title={title} onClose={requestClose} guarded={pending}>
+      <div className="iv-withdraw-summary">
+        <dl>
+          {rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+          {command.type === "BUY" ? <div className="iv-summary-total"><dt>Total</dt><dd>{total ?? "—"}</dd></div> : null}
+        </dl>
+        <p>{feeLine}</p>
+      </div>
       <ol className="iv-flow-steps">
         {steps.map((s, n) => {
           const state = s.intent && DONE.includes(s.intent.status) ? "done" : s.error ? "failed" : n === index ? "active" : "waiting";
           return (
             <li key={`${n}:${s.command.type}`} className={`is-${state}`}>
               <span aria-hidden="true">{state === "done" ? "✓" : n + 1}</span>
-              <div><strong>{stepLabel(s.command)}</strong>{state === "done" ? <small>Done</small> : state === "active" ? <small>{s.intent ? STATUS[s.intent.status] ?? s.intent.status : "Getting ready…"}</small> : null}</div>
+              <div><strong>{stepLabel(s.command)}</strong>{state === "done" ? <small>Done</small> : state === "active" ? <small>{s.intent ? STATUS[s.intent.status] ?? "Being checked" : sent ? "Sending to reID" : "Ready for your review"}</small> : null}</div>
             </li>
           );
         })}
       </ol>
-      {finished ? (
+      {confirmClose && pending ? (
+        <div className="iv-flow-approve" role="alert">
+          <p>Your {what} is still waiting for approval in reID. You can come back to it from Activity.</p>
+          <div className="iv-action-row">
+            <button type="button" className="iv-button" onClick={() => setConfirmClose(false)}>Keep waiting</button>
+            <button type="button" className="iv-button iv-primary" onClick={() => onClose({ steps, index })}>Close</button>
+          </div>
+        </div>
+      ) : !sent ? (
+        <div className="iv-flow-approve">
+          {claimBlocked ? <p>You need a little {coin ?? "of the fee coin"} for the network fee. {chain ? <Link className="iv-text-link" href={`/invest/deposit?network=${chain.network}&asset=fee`}>Add {chain.nativeSymbol}</Link> : null}</p> : null}
+          <button type="button" className="iv-button iv-primary" disabled={claimBlocked} onClick={send}>Send to reID</button>
+        </div>
+      ) : finished ? (
         <div className="iv-flow-done" role="status">
-          <strong>{command.type === "CLAIM" ? "Your revenue is on its way to your wallet." : `All done. Your shares are in your reID wallet on ${network}.`}</strong>
-          <button type="button" className="iv-button iv-primary" onClick={onClose}>Close</button>
+          <strong>{command.type === "CLAIM" ? "Your earnings are on their way to your wallet." : `All done. Your shares are in your reID wallet on ${network}.`}</strong>
+          <div className="iv-action-row">
+            <button type="button" className="iv-button iv-primary" onClick={() => onClose()}>Close</button>
+            <Link className="iv-button" href={command.type === "CLAIM" ? "/invest/earnings" : "/invest/wallet"}>{command.type === "CLAIM" ? "View my earnings" : "View my shares"}</Link>
+            <Link className="iv-button" href="/invest/activity">Activity</Link>
+          </div>
         </div>
       ) : step?.error ? (
         <div className="iv-flow-error" role="alert">
           <p>{step.error}</p>
+          {step.code?.startsWith("KYC_") ? <a className="iv-text-link" href={approvalOrigin} target="_blank" rel="noopener noreferrer">Verify in reID</a> : step.code === "MC_HNI_ONLY" || step.code === "MC_WHITELIST_ONLY" ? <Link className="iv-text-link" href="/invest/support">Contact support</Link> : step.code === "MC_PENDING" ? <Link className="iv-text-link" href="/invest/activity">Open Activity</Link> : null}
           <button type="button" className="iv-button iv-primary" disabled={busy} onClick={() => void start(index, steps, true)}>Try again</button>
         </div>
       ) : status === "AWAITING_APPROVAL" && url ? (
@@ -383,12 +489,16 @@ export function MultichainReview({ command, network, onClose }: { command: Comma
           <ReidApprovalQr url={url} />
           <a className="iv-button iv-primary" href={url} target="_blank" rel="noreferrer">Open reID</a>
         </div>
-      ) : status === "BROADCAST" || status === "SUBMITTING" ? (
+      ) : stillProcessing ? (
+        <p className="iv-muted" role="status">Still processing. You can close this; the {what} stays in <Link className="iv-text-link" href="/invest/activity">Activity</Link>.</p>
+      ) : processing ? (
         <p className="iv-muted" role="status">Processing. This usually takes under a minute.</p>
+      ) : status === "RECONCILIATION_REQUIRED" ? (
+        <p className="iv-muted" role="status">Being checked: we are confirming this transaction with the network. It stays in Activity.</p>
       ) : (
-        <p className="iv-muted" role="status">Getting things ready…</p>
+        <p className="iv-muted" role="status">{busy || !status ? "Sending to reID…" : "Preparing the request for reID…"}</p>
       )}
-      {step?.intent?.explorerUrl ? <p><a href={step.intent.explorerUrl} target="_blank" rel="noreferrer">View on the network explorer</a></p> : null}
+      {step?.intent?.explorerUrl ? <p><a href={step.intent.explorerUrl} target="_blank" rel="noreferrer">View on block explorer ↗</a></p> : null}
     </Modal>
   );
 }

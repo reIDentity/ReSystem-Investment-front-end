@@ -313,11 +313,12 @@ test('Explore filters by the admin category and tags owned projects from the mul
   fireEvent.click(view.getByRole('tab', { name: 'Identity' }));
   assert.equal(view.queryByText('INFRA Global'), null);
   assert.ok(view.getByText('reID'));
-  fireEvent.click(view.getByRole('tab', { name: 'Services' }));
-  assert.ok(view.getByText('Nothing in this category yet'));
+  // Categories without a project in the complete catalogue are hidden instead of showing an empty page.
+  assert.deepEqual(view.getAllByRole('tab').map(tab => tab.textContent), ['All', 'Finance', 'Identity']);
+  assert.equal(view.queryByRole('tab', { name: 'Services' }), null);
 });
 
-test('buying with USDT adds the one-time allowance step by itself and goes straight to reID approval', async () => {
+test('buying with USDT shows a summary first, then adds the one-time allowance step by itself and goes to reID approval', async () => {
   class PlatformError extends Error { constructor(message, status, code) { super(message); this.status = status; this.code = code; } }
   const calls = [];
   const { MultichainReview } = clientRenderer({
@@ -336,7 +337,13 @@ test('buying with USDT adds the one-time allowance step by itself and goes strai
       return { id: 'allow-1', status: 'AWAITING_APPROVAL', approvalUrl: 'https://app.reidentity.example/approve/allow-1' };
     } },
   }).load('src/components/invest/MultichainProduct.tsx');
-  const view = render(React.createElement(MultichainReview, { command: { type: 'BUY', projectId: 'p1', chainId: 3448148188, asset: 'USDT', quantity: '1', amountAtomic: '25000000' }, network: 'TRON Nile', onClose() {} }));
+  const view = render(React.createElement(MultichainReview, { command: { type: 'BUY', projectId: 'p1', chainId: 3448148188, asset: 'USDT', quantity: '1', amountAtomic: '25000000', referralCode: 'FRIEND77' }, network: 'TRON', total: '25 USDT', payWith: 'USDT on TRON', onClose() {} }));
+  const summary = [...view.container.querySelectorAll('.iv-withdraw-summary dl > div')].map(row => [row.querySelector('dt').textContent, row.querySelector('dd').textContent]);
+  assert.deepEqual(summary, [['Shares', '1'], ['Pay with', 'USDT on TRON'], ['Referral code', 'FRIEND77'], ['Total', '25 USDT']]);
+  assert.ok(view.getByText(/Network fee paid separately in/));
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(calls, [], 'nothing reaches reID before Send to reID');
+  fireEvent.click(view.getByRole('button', { name: 'Send to reID' }));
   await waitFor(() => assert.ok(view.getByText(/Approve in your reID app/)));
   assert.ok(view.getByText('Allow payment (first time only)'));
   assert.ok(view.getByText('Buy 1 share'));
