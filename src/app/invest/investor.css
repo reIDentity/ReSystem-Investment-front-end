@@ -259,7 +259,7 @@
 .iv-deposit-address p { font-size:13px; color:#64748b; margin-bottom:8px; }
 .iv-deposit-address code { display:block; font-family:inherit; font-size:13px; font-weight:700; overflow-wrap:anywhere; }
 .iv-deposit-address > div > div { display:flex; gap:6px; align-items:center; margin-top:10px; flex-wrap:wrap; }
-.iv-deposit-address small { display:block; margin-top:9px; color:#64748b; font-size:10px; }
+.iv-deposit-address small:not(.iv-add-warning) { display:block; margin-top:9px; color:#64748b; font-size:10px; }
 .iv-deposit-details { padding:20px; margin:20px 0; border-radius:18px; background:#f6f7fa; }
 .iv-deposit-details p { margin-top:10px; color:#64748b; font-size:13px; }
 .iv-deposit-details dl { margin-top:14px; }
@@ -611,7 +611,7 @@
   .iv-page-heading { padding:22px 2px 18px; }
   .iv-page-heading p { font-size:12px; }
   .iv-heading-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; margin:0; gap:8px; }
-  .iv-network { grid-column:1/-1; justify-self:start; min-height:38px; font-size:10px; padding:0 10px; gap:5px; }
+  .iv-network { grid-column:1/-1; justify-self:start; min-height:38px; font-size:12px; padding:0 10px; gap:5px; }
   .iv-heading-actions .iv-button { min-height:44px; padding:10px 12px; font-size:12px; }
   .iv-kpis { gap:10px; }
   .iv-kpi { border-radius:18px; padding:16px; min-height:175px; }
@@ -649,18 +649,18 @@
   .iv-holding-card dd { font-size:14px; }
   .iv-claim-all { flex-wrap:wrap; font-size:12px; }
   .iv-categories { overflow-x:auto; width:100%; scrollbar-width:thin; }
-  .iv-tabs button { font-size:11px; padding:9px 12px; }
+  .iv-tabs button { font-size:12px; padding:9px 12px; }
   .iv-products { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
   .iv-product-card { min-height:340px; padding:10px; border-radius:18px; }
   .iv-product-card h2 { font-size:14px; }
   .iv-product-placeholder { height:100px; margin-bottom:12px; border-radius:12px; }
   .iv-product-placeholder > span:last-child:not(.iv-tag) { width:24px; height:24px; bottom:8px; left:8px; }
-  .iv-product-placeholder .iv-tag { font-size:8px; top:8px; right:7px; padding:3px 6px; }
-  .iv-product-card > small { font-size:10px; }
-  .iv-product-card > p { font-size:11px; margin:9px 0; }
-  .iv-product-supply { font-size:9px; }
-  .iv-product-revenue { flex-direction:column; gap:2px; font-size:10px; }
-  .iv-product-revenue strong { font-size:12px; }
+  .iv-product-placeholder .iv-tag { font-size:11px; top:8px; right:7px; padding:3px 6px; }
+  .iv-product-card > small { font-size:12px; }
+  .iv-product-card > p { font-size:12px; margin:9px 0; }
+  .iv-product-supply { font-size:12px; }
+  .iv-product-revenue { flex-direction:column; gap:2px; font-size:12px; }
+  .iv-product-revenue strong { font-size:13px; font-weight:700; }
   .iv-product-tabs { gap:7px; }
   .iv-product-tabs button { font-size:11px; padding:10px 13px; }
   .iv-earnings-kpis .iv-kpi > .iv-tag { position:static; float:right; margin-top:0; }
@@ -680,15 +680,17 @@
   .iv-assets-table { min-width:600px; }
   .iv-deposit-methods { gap:7px; }
   .iv-deposit-methods label { gap:7px; padding:12px 9px; border-radius:12px; }
-  .iv-deposit-methods small { font-size:9px; }
+  .iv-deposit-methods small { font-size:12px; }
   .iv-deposit-methods strong { font-size:12px; }
   .iv-deposit-address { padding:12px; gap:10px; align-items:flex-start; }
   .iv-qr { padding:8px; }
   .iv-qr img { width:84px; height:84px; }
-  .iv-deposit-address code { font-size:10px; }
-  .iv-deposit-address p { font-size:10px; }
-  .iv-deposit-address .iv-small { padding:6px 9px; font-size:10px; min-height:30px; }
-  .iv-deposit-address .iv-tag { font-size:9px; }
+  .iv-deposit-address code { font-size:12px; }
+  .iv-deposit-address p { font-size:12px; }
+  .iv-deposit-address .iv-small { padding:6px 9px; font-size:12px; min-height:30px; }
+  .iv-deposit-address .iv-tag { font-size:11px; }
+  .iv-recent-row small { font-size:12px; }
+  .iv-recent-row .iv-tag { font-size:11px; }
   .iv-presets button { font-size:11px; padding:8px 3px; }
   .iv-stepper li { gap:4px; font-size:9px; min-height:36px; }
   .iv-stepper li > span { width:18px; height:18px; font-size:9px; }
@@ -897,3 +899,15 @@ textarea.iv-input { resize:vertical; }
 .iv-reid-mobile-qr { text-align:center; margin:16px 0; }
 .iv-reid-mobile-qr img { display:block; max-width:100%; height:auto; margin:12px auto; border-radius:12px; background:#fff; }
 .iv-reid-mobile-qr strong { display:inline-block; letter-spacing:.08em; }
+/* Phone tap targets (L6): invisible padding gives a 44px hit area; the visible size is unchanged. */
+@media (max-width:767px),(pointer:coarse) {
+  .investor-app .iv-account,.investor-app .iv-small,.investor-app button.iv-text-link { position:relative; }
+  .investor-app .iv-notification::after,.investor-app .iv-account::after,.investor-app .iv-small::after,.investor-app button.iv-text-link::after { content:""; position:absolute; }
+  .investor-app .iv-small::after,.investor-app button.iv-text-link::after { top:min(0px,calc((100% - 44px) / 2)); bottom:min(0px,calc((100% - 44px) / 2)); left:0; right:0; }
+}
+@media (max-width:767px) {
+  /* The 32px bell and avatar sit 7px apart: each reaches 44px tall without overlapping the other. */
+  .investor-app .iv-notification::after { inset:-6px -3px -6px -6px; }
+  .investor-app .iv-account::after { inset:-6px -6px -6px -3px; }
+  .iv-modal-heading button { display:grid; place-items:center; flex-shrink:0; width:44px; height:44px; padding:0; }
+}
