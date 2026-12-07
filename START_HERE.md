@@ -4,11 +4,11 @@
 
 **Multichain (merged to `dev`, PRs #23–#35, 19 November – 2 December).** The investor site now sells and shows multichain projects on BNB Smart Chain testnet, Ethereum Sepolia and TRON Nile. INFRA appears only as "coming soon"; its screens, routes and proxy endpoints were removed (#29). Wallet, Deposit, Earnings, Activity, Home, the landing page and public project pages read the multichain backend endpoints. Later PRs added landing revenue figures, simple buying, sale-stage tags, share previews and the saved project order. Merging `dev` deploys straight to production (`shares.resystem.org`) on Vercel.
 
-**Investment Portal / referral engine (branch `feat/investment-portal-investor`, draft PR #36).** This branch adds the referral page (`/invest/referrals`), a Referrals item in the account menu, the checkout referral-code line, Coming soon, minimum-purchase, KYC and HNI notices, fractional share display, the BFF `/v1/referral*` routes, `?ref=` capture into the `resystem_ref` cookie and the `/business-opportunity` redirect. The screens use existing styles only, under the 5 December exception in `AGENTS.md`. The programme plan is `output/plans/INVESTMENT_PORTAL_REFERRAL_ENGINE_PLAN_20261204.md` in the workspace root, outside this repository.
+**Investment Portal / referral engine (branch `feat/investment-portal-investor`, draft PR #36).** This branch adds the referral page (`/invest/referrals`), a Referrals item in the account menu (moved to a main-navigation tab after My earnings on 7 December 2026, see `AGENTS.md`), the checkout referral-code line, Coming soon, minimum-purchase, KYC and HNI notices, fractional share display, the BFF `/v1/referral*` routes, `?ref=` capture into the `resystem_ref` cookie and the `/business-opportunity` redirect. The screens use existing styles only, under the 5 December exception in `AGENTS.md`. The programme plan is `output/plans/INVESTMENT_PORTAL_REFERRAL_ENGINE_PLAN_20261204.md` in the workspace root, outside this repository.
 
 **Release flag `INVESTMENT_PORTAL_ENABLED`.** This server-only variable is read at request time by `src/lib/platform/features.ts`. It is off unless set to exactly `true`. The authenticated layout passes it to `PlatformProvider` as `portal`, and `proxyConfig` passes it to the BFF. When it is off:
 - `/invest/referrals` renders the normal not-found page;
-- the account menu has no Referrals item;
+- the main navigation has no Referrals tab and keeps its six original tabs;
 - checkout shows no referral line or code entry and sends no `referralCode`;
 - the BFF returns 404 for `/v1/referral*`;
 - the KYC notice appears only when the session supplies `kycRequired: true`.
