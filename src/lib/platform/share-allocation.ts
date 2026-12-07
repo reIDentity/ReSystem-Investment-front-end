@@ -42,7 +42,7 @@ export function supplyAvailabilitySegments({ total, issued, remaining, reserved,
   if (maximum === null || maximum === 0n || minted === null || unsold === null || locked === null ||
     minted + unsold + locked !== maximum || saleLimit === null || saleLimit < 0n || saleLimit > unsold) return null;
   const parts: [string, string, bigint][] = [
-    ["issued", "Issued blocks", minted],
+    ["issued", "Issued shares", minted],
     ["sale", "Available now", saleLimit],
     ["future", "Not on sale", unsold - saleLimit],
     ["reserved", "Reserved · locked", locked],

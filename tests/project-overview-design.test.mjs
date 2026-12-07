@@ -90,8 +90,12 @@ test('canonical daily revenue renders exact accessible records instead of an ill
 test('an invalid canonical series never becomes a decorative or zero-valued revenue chart', () => {
   const bad = series(); bad.days[13].assets[1].revenueAtomic='999';
   const { document } = render({ revenue:resource({ assets:assets('0','0'),history:{status:'available',items:[]},series:bad }) });
-  assert.match(section(document,'Revenue so far').textContent,/No revenue trend/);
+  // A verified zero total says so plainly; the invalid series still draws nothing.
+  assert.match(section(document,'Revenue so far').textContent,/No revenue paid yet/);
   assert.equal(section(document,'Revenue so far').querySelector('[role="img"]'),null);
+  const funded = render({ revenue:resource({ assets:assets('0','2000000'),history:{status:'available',items:[]},series:bad }) });
+  assert.match(section(funded.document,'Revenue so far').textContent,/No revenue trend/);
+  assert.equal(section(funded.document,'Revenue so far').querySelector('[role="img"]'),null);
 });
 
 test('duplicate reward assets cannot silently populate the funded display', () => {

@@ -73,7 +73,7 @@ export function ProjectAllocation({ total, issued, remaining, phased, view, sale
     return visiblePhases.filter(phase => phase.whitelist === whitelist).reduce((sum, phase) => sum + BigInt(phase.blocks), 0n) <= BigInt(bucket!.count);
   }) && visiblePhases.reduce((sum, phase) => sum + BigInt(phase.sold), 0n) <= BigInt(issued ?? "0"));
   if (!availability || (phased && !allocation) || !phaseTotalsConsistent) return <div className={styles.empty} role="status">
-    {loading ? "Checking block allocation…" : "Block allocation is unavailable. Refresh the project to check again."}
+    {loading ? "Loading share allocation…" : "Share allocation is unavailable right now. Refresh the page to try again."}
   </div>;
 
   const parts = (phased ? allocation! : availability).filter(part => BigInt(part.count) > 0n);
@@ -95,18 +95,19 @@ export function ProjectAllocation({ total, issued, remaining, phased, view, sale
   const phaseAccess = (phase: Phase) => {
     if (comingSoon) return { title: COMING_SOON_LABEL, note: COMING_SOON_NOTICE, canBuy: false };
     const active = phase.id === view?.current?.id && phase.open && phase.status === "Active" && saleLimit! > 0n && BigInt(phase.remaining) > 0n;
-    if (!active) return { title: phase.status === "Paused" ? "Phase paused" : phase.status === "Closed" ? "Phase closed" : "Not open for purchases", note: "These blocks cannot currently be purchased.", canBuy: false };
-    if (publicView) return { title: "Connect to check your access", note: phase.whitelist ? "Only approved wallets can buy in this early-access phase." : "Connect with reID to review your investment.", canBuy: true };
-    if (phase.whitelist && view?.walletApproved !== true) return { title: view?.walletApproved === false ? "Your wallet is not whitelisted" : "Wallet access unverified", note: view?.walletApproved === false ? "Only approved wallets can buy in this phase. Contact support about early access." : "Refresh the project to check your early-access eligibility.", canBuy: false };
-    return { title: phase.whitelist ? "Your wallet is approved" : "Open to all investors", note: "Choose your quantity and review the exact cost before approving.", canBuy: true };
+    if (!active) return { title: phase.status === "Paused" ? "Phase paused" : phase.status === "Closed" ? "Phase closed" : "Not open for purchases", note: "These shares cannot currently be purchased.", canBuy: false };
+    if (publicView) return { title: "Connect to check your access", note: phase.whitelist ? "Only approved early-access investors can buy in this phase." : "Connect with reID to review your investment.", canBuy: true };
+    if (phase.whitelist && view?.walletApproved === false) return { title: "Early access only", note: "This phase is for approved early-access investors. Ask support about early access.", canBuy: false };
+    if (phase.whitelist && view?.walletApproved !== true) return { title: "Checking early access", note: "Early-access eligibility is checked when you choose your shares.", canBuy: false };
+    return { title: phase.whitelist ? "You are approved for early access" : "Open to all investors", note: "Choose your quantity and review the exact cost before approving.", canBuy: true };
   };
 
-  return <section className={styles.allocation} aria-label="Project block allocation">
-    <header className={styles.heading}><div><span className={styles.eyebrow}>Share allocation</span><h2>{count(total!)} total blocks</h2><p>See how blocks are allocated and what is available to buy now.</p></div>
+  return <section className={styles.allocation} aria-label="Share allocation details">
+    <header className={styles.heading}><div><span className={styles.eyebrow}>Share allocation</span><h2>{count(total!)} total shares</h2><p>See how shares are allocated and what is available to buy now.</p></div>
       <span className={styles.summaryBadge}>{comingSoon ? COMING_SOON_LABEL : <>{count(saleLimit!.toString())} on sale now</>}</span>
     </header>
 
-    <div className={styles.purposeBar} role="img" aria-label={(phased ? allocation! : availability).map(part => `${part.label}: ${count(part.count)} blocks, ${part.percentage}`).join("; ")}>
+    <div className={styles.purposeBar} role="img" aria-label={(phased ? allocation! : availability).map(part => `${part.label}: ${count(part.count)} shares, ${part.percentage}`).join("; ")}>
       {groups.map(({ part, sold, locked }) => <div key={part.key} className={`${styles.segment} ${locked ? styles.hatched : ""}`} style={{ flexGrow: part.size, backgroundColor: colors[part.key] }}>
         {sold !== null && sold > 0n && <i className={styles.soldOverlay} style={{ width: `${progress(sold, BigInt(part.count))}%` }} />}
         <span style={part.key === "issued" ? { color: "#344054", textShadow: "none" } : undefined}>{locked && <Lock />}{part.label} · {count(part.count)}</span>
@@ -123,38 +124,37 @@ export function ProjectAllocation({ total, issued, remaining, phased, view, sale
         </div>)}</div>
         <p className={styles.tileCaption}>100 tiles · 1% of the total per tile. Boundary tiles may contain multiple colours.</p>
         <div className={styles.colorKey}><span><i style={{ backgroundColor: "#fdb022" }} />Issued / known sold</span><span><Lock />Locked allocation</span></div>
-        <p className={styles.tileCaption}>A proportional overview, not a map of individual token IDs. Sold colours appear only where the phase breakdown is known. A group may include locked phases; check the phase cards for what is open.</p>
       </div>
 
       <div className={styles.cards} aria-label={phased ? "Visible sale phases" : "Public sale allocation"}>
         {groups.map(group => <article key={group.part.key} className={`${styles.card} ${group.part.key === "reserved" ? styles.reserveCard : group.part.key === "whitelist" ? styles.whitelistCard : group.part.key === "public" ? styles.publicCard : ""}`} style={{ borderColor: group.part.key === "whitelist" ? "#b3e4ff" : undefined }}>
           <div className={styles.cardHeading}><i style={{ backgroundColor: colors[group.part.key] }} /><h3>{group.part.label}</h3><span>{group.part.percentage}</span></div>
-          <p className={styles.cardCount}><strong>{count(group.part.count)}</strong><span>blocks allocated</span></p>
-          {group.part.key === "reserved" ? <div className={styles.lockCallout}><Lock /><div><b>Reserved and unissued</b><p>Locked outside the sale allocation. These blocks are not available to purchase.</p></div></div>
+          <p className={styles.cardCount}><strong>{count(group.part.count)}</strong><span>shares allocated</span></p>
+          {group.part.key === "reserved" ? <div className={styles.lockCallout}><Lock /><div><b>Reserved and unissued</b><p>Locked outside the sale allocation. These shares are not available to purchase.</p></div></div>
             : phased && ["whitelist", "public"].includes(group.part.key) ? <>
               {group.phases.map(phase => {
                 const access = phaseAccess(phase);
                 return <div className={styles.phase} key={phase.id}>
-                  <div className={styles.phaseHeading}><h4>{phase.name}</h4><span>{phase.whitelist ? "Whitelist only" : "Public access"}</span></div>
-                  <p className={styles.phaseRemaining}><strong>{count(phase.remaining)}</strong><span>of {count(phase.blocks)} left · {units(phase.unitPriceAtomic, 6)} USDT per block</span></p>
-                  <div className={styles.progress} role="img" aria-label={`${phase.name}: ${count(phase.sold)} of ${count(phase.blocks)} blocks sold`}><i style={{ width: `${progress(BigInt(phase.sold), BigInt(phase.blocks))}%`, backgroundColor: colors[group.part.key] }} /></div>
+                  <div className={styles.phaseHeading}><h4>{phase.name}</h4><span>{phase.whitelist ? "Early access only" : "Public access"}</span></div>
+                  <p className={styles.phaseRemaining}><strong>{count(phase.remaining)}</strong><span>of {count(phase.blocks)} left · {units(phase.unitPriceAtomic, 6)} USDT per share</span></p>
+                  <div className={styles.progress} role="img" aria-label={`${phase.name}: ${count(phase.sold)} of ${count(phase.blocks)} shares sold`}><i style={{ width: `${progress(BigInt(phase.sold), BigInt(phase.blocks))}%`, backgroundColor: colors[group.part.key] }} /></div>
                   <div className={styles.phaseFooter}><span>{count(phase.sold)} sold</span><span>{phase.status}</span></div>
-                  {access.canBuy ? <><p className={styles.accessNote}>{access.title}</p>{safeHref && <Link className={styles.contribute} href={safeHref}>{publicView ? "Connect with reID" : "Choose your blocks"} <span aria-hidden="true">→</span></Link>}</>
+                  {access.canBuy ? <><p className={styles.accessNote}>{access.title}</p>{safeHref && <Link className={styles.contribute} href={safeHref}>{publicView ? "Connect with reID" : "Choose your shares"} <span aria-hidden="true">→</span></Link>}</>
                     : <div className={styles.lockCallout} data-access-state="locked"><Lock /><div><b>{access.title}</b><p>{access.note}</p></div></div>}
                 </div>;
               })}
               {!group.phases.length && <div className={styles.lockCallout}><Lock /><div><b>Not open for purchases</b><p>This allocation has no current open phase.</p></div></div>}
               {group.sold === null && <p className={styles.unpublished}>The complete sold, remaining and pricing breakdown for this allocation is not published in this summary.</p>}
             </>
-              : group.part.key === "future" ? <div className={styles.lockCallout}><Lock /><div><b>{phased ? "For future phases" : "Not accepting purchases"}</b><p>{phased ? "Unallocated blocks are not currently part of a sale phase." : "These unsold blocks are not on sale now."}</p></div></div>
-                : group.part.key === "sale" ? <><p className={styles.accessNote}>Open public sale. Your wallet balance and final costs are checked at review.</p>{safeHref && <Link className={styles.contribute} href={safeHref}>{publicView ? "Connect with reID" : "Choose your blocks"} <span aria-hidden="true">→</span></Link>}</>
+              : group.part.key === "future" ? <div className={styles.lockCallout}><Lock /><div><b>{phased ? "For future phases" : "Not accepting purchases"}</b><p>{phased ? "Unallocated shares are not currently part of a sale phase." : "These unsold shares are not on sale now."}</p></div></div>
+                : group.part.key === "sale" ? <><p className={styles.accessNote}>Open public sale. Your wallet balance and final costs are checked at review.</p>{safeHref && <Link className={styles.contribute} href={safeHref}>{publicView ? "Connect with reID" : "Choose your shares"} <span aria-hidden="true">→</span></Link>}</>
                   : <p className={styles.accessNote}>Already issued to holders. Included in the total supply.</p>}
         </article>)}
       </div>
     </div>
 
-    <dl className={styles.availability} aria-label="Block availability">{availability.map(part => <div key={part.key}><dt>{part.label}</dt><dd><strong>{count(part.count)}</strong><span>{part.percentage}</span></dd></div>)}</dl>
-    {phased ? <div className={styles.notes}><p>Issued blocks are included in their phase allocations. Only “Available now” blocks are on sale.</p>{view!.nextPage != null && <p>More visible phases are available. This summary shows the current phase and the first page.</p>}{observations.length !== visiblePhases.length && <p>Some phase details are unavailable. Refresh to verify the latest information.</p>}</div>
+    <dl className={styles.availability} aria-label="Share availability">{availability.map(part => <div key={part.key}><dt>{part.label}</dt><dd><strong>{count(part.count)}</strong><span>{part.percentage}</span></dd></div>)}</dl>
+    {phased ? <div className={styles.notes}><p>Issued shares are included in their phase allocations. Only “Available now” shares are on sale.</p>{view!.nextPage != null && <p>More visible phases are available. This summary shows the current phase and the first page.</p>}{observations.length !== visiblePhases.length && <p>Some phase details are unavailable. Refresh to verify the latest information.</p>}</div>
       : <p className={styles.notes}>This project has one public sale. No reserved or separate phase allocations are configured.</p>}
   </section>;
 }
