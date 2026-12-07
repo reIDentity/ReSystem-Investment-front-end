@@ -451,6 +451,24 @@ test('when both referral requests fail there is one error, and its Retry reloads
   assert.deepEqual(retried, ['summary', 'ledger']);
 });
 
+test('the ledger has a phone card layout and keeps the desktop table columns', () => {
+  const { view } = referrals(eligibleSummary, [commission('c1'), commission('c2', { status: 'PAID', choice: 'CASH', amountUsdtMicros: '15000000', paidAt: '2026-12-21T12:00:00Z' })], async () => ({}));
+  const table = view.getByRole('table');
+  assert.equal(table.className, 'iv-mcw-table iv-referral-ledger');
+  assert.deepEqual([...table.querySelectorAll('th')].map(th => th.textContent), ['Date', 'Project', 'Level', 'Purchase', 'Status', 'Payout']);
+  assert.deepEqual([...table.querySelectorAll('tbody tr:first-child td')].map(td => td.dataset.cell), ['date', 'project', 'level', 'purchase', 'status', 'payout']);
+  const payouts = table.querySelectorAll('td[data-cell="payout"]');
+  assert.equal(payouts[0].dataset.label, undefined);
+  assert.equal(payouts[1].dataset.label, 'Payout');
+  const css = readFileSync('src/app/invest/investor.css', 'utf8');
+  const phone = css.slice(css.indexOf('/* Referrals ledger (audit L4'));
+  assert.match(phone, /^[^\n]*\n@media\(max-width:767px\) \{/);
+  assert.match(phone, /\.iv-mcw-table\.iv-referral-ledger thead \{ display:none; \}/);
+  assert.match(phone, /\.iv-mcw-table\.iv-referral-ledger \.iv-action-row \.iv-button \{ width:100%; min-height:44px;/);
+  // Outside the phone query nothing targets the ledger, so the desktop table is unchanged.
+  assert.equal(css.split('.iv-referral-ledger').length - 1, phone.slice(0, phone.indexOf('\n}\n')).split('.iv-referral-ledger').length - 1);
+});
+
 test('a refused choice stays open with the backend message and can be retried', async () => {
   const { view, calls } = referrals(eligibleSummary, [commission('c1')], async () => { throw new Error('This commission choice is already saved'); });
   fireEvent.click(view.getByRole('button', { name: /^Take 30 USDT in shares for / }));

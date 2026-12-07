@@ -177,13 +177,13 @@ function CommissionRow({ row, onChoose }: { row: LedgerRow; onChoose: (choice: C
       <td data-cell="date">{referralDate(row.createdAt)}</td>
       <td data-cell="project">{row.projectTitle ?? "Project"}</td>
       <td data-cell="level">{row.level === 1 ? "Direct" : "Second tier"}</td>
-      <td data-cell="purchase">{usdt(row.baseUsdtMicros)}</td>
+      <td data-cell="purchase" data-label="Purchase">{usdt(row.baseUsdtMicros)}</td>
       <td data-cell="status">
         <Tag tone={status.tone}>{status.label}</Tag>
         {status.note ? <small className="iv-block-label">{status.note}</small> : null}
         {reason ? <small className="iv-block-label">Reason: {reason} · <Link className="iv-text-link" href="/invest/support">Contact Support</Link></small> : null}
       </td>
-      <td data-cell="payout">
+      <td data-cell="payout" data-label={pending ? undefined : "Payout"}>
         {pending ? (
           <>
             <small className="iv-block-label">{optionValue(row, "SHARES")}</small>
@@ -245,7 +245,7 @@ export function InvestorReferrals() {
           <DataState loading={ledger.isLoading} error={ledger.error} onRetry={() => void ledger.mutate()} empty={Boolean(ledger.data && !ledger.error && rows.length === 0)}>No commissions yet.</DataState>
           {rows.length ? (
             <div className="iv-table-scroll">
-              <table className="iv-mcw-table">
+              <table className="iv-mcw-table iv-referral-ledger">
                 <thead><tr><th>Date</th><th>Project</th><th>Level</th><th>Purchase</th><th>Status</th><th>Payout</th></tr></thead>
                 <tbody>
                   {rows.map((row) => <CommissionRow key={row.id} row={row} onChoose={(choice) => setPending({ row, choice })} />)}

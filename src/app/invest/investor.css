@@ -866,6 +866,21 @@ textarea.iv-input { resize:vertical; }
 .iv-modal > .iv-button,.iv-modal > p { margin-top:14px; }
 /* With the Referrals tab (7 Dec 2026 exception) seven tabs need about 1,360px on one row; below that the header uses its existing tablet wrap. */
 @media(min-width:1280px) and (max-width:1359px) { .iv-header-referrals { flex-wrap:wrap; } .iv-header-referrals > nav { order:3; flex:1 1 100%; justify-content:center; } }
+/* Referrals ledger (audit L4, approved 7 Dec 2026): on phones each commission is a stacked card (project and date, status, then full-width actions) in the existing network-card style; the desktop table is unchanged. */
+@media(max-width:767px) {
+  .iv-mcw-table.iv-referral-ledger, .iv-mcw-table.iv-referral-ledger tbody, .iv-mcw-table.iv-referral-ledger td { display:block; }
+  .iv-mcw-table.iv-referral-ledger thead { display:none; }
+  .iv-mcw-table.iv-referral-ledger tr { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 12px; padding:16px; margin-bottom:12px; border:1px solid #eef0f4; border-radius:20px; background:#fff; }
+  .iv-mcw-table.iv-referral-ledger td { padding:0; border:0; white-space:normal; min-width:0; }
+  .iv-mcw-table.iv-referral-ledger td[data-cell="project"] { grid-row:1; grid-column:1; font-weight:700; overflow-wrap:anywhere; }
+  .iv-mcw-table.iv-referral-ledger td[data-cell="date"] { grid-row:1; grid-column:2; color:#6b7280; font-size:12px; text-align:right; }
+  .iv-mcw-table.iv-referral-ledger td[data-cell="level"] { grid-row:2; grid-column:1; align-self:end; }
+  .iv-mcw-table.iv-referral-ledger td[data-cell="purchase"] { grid-row:2; grid-column:2; text-align:right; }
+  .iv-mcw-table.iv-referral-ledger td[data-cell="status"], .iv-mcw-table.iv-referral-ledger td[data-cell="payout"] { grid-column:1 / -1; }
+  .iv-mcw-table.iv-referral-ledger td[data-label]::before { content:attr(data-label); display:block; color:#6b7280; font-size:12px; font-weight:600; }
+  .iv-mcw-table.iv-referral-ledger .iv-action-row { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; margin-top:10px; }
+  .iv-mcw-table.iv-referral-ledger .iv-action-row .iv-button { width:100%; min-height:44px; white-space:normal; }
+}
 @media(max-width:1050px) { .iv-header { flex-wrap:wrap; } .iv-header > nav { order:3; width:100%; justify-content:flex-start; } .iv-page-heading > div:first-child { flex-shrink:1; } }
 @media(max-width:700px) { .iv-live-columns { grid-template-columns:1fr; } .iv-page-heading { flex-direction:column; } .iv-heading-actions { flex-wrap:wrap; } .iv-exact-summary > div { gap:10px; } .iv-record-with-action { flex-wrap:wrap; } .iv-live-asset > strong { font-size:26px; } .iv-header > nav a { padding:0 14px; } .iv-table { min-width:600px; } .iv-modal { width:calc(100% - 24px); padding:20px; } }
 @media(prefers-reduced-motion:reduce) { .iv-skeleton { animation:none; } .investor-app * { scroll-behavior:auto!important; transition:none!important; } }
