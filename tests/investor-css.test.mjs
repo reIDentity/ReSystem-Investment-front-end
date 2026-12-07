@@ -13,8 +13,10 @@ test('Q2: the amber 12px deposit warning is not overridden by the grey 10px smal
   assert.match(readFileSync(new URL('../src/components/invest/MultichainWallet.css', import.meta.url), 'utf8'), /\.iv-add-warning \{[^}]*color:#b54708; font-size:12px/);
 });
 
-test('L5: on phones the header pill, Explore and Deposit text is at least 12px (tags 11px) and the price line is 13px bold', () => {
-  const text = ['.iv-network', '.iv-tabs button', '.iv-product-card > small', '.iv-product-card > p', '.iv-product-supply', '.iv-product-revenue', '.iv-deposit-methods small', '.iv-deposit-methods strong', '.iv-deposit-address code', '.iv-deposit-address p', '.iv-deposit-address .iv-small', '.iv-recent-row small'];
+test('L5: on phones Explore and Deposit text is at least 12px (tags 11px) and the price line is 13px bold', () => {
+  // The header pill is on every page and outside L5 (Q1 changed only its wording): it keeps its 10px phone size.
+  assert.equal(size(phone, '.iv-network'), 10);
+  const text = ['.iv-tabs button', '.iv-product-card > small', '.iv-product-card > p', '.iv-product-supply', '.iv-product-revenue', '.iv-deposit-methods small', '.iv-deposit-methods strong', '.iv-deposit-address code', '.iv-deposit-address p', '.iv-deposit-address .iv-small', '.iv-recent-row small'];
   for (const selector of text) assert.ok(size(phone, selector) >= 12, selector);
   for (const selector of ['.iv-product-placeholder .iv-tag', '.iv-deposit-address .iv-tag', '.iv-recent-row .iv-tag']) assert.ok(size(phone, selector) >= 11, selector);
   assert.match(phone, /\.iv-product-revenue strong \{ font-size:13px; font-weight:700; \}/);

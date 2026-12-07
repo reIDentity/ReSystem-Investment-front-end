@@ -18,11 +18,13 @@ type Choice = "SHARES" | "CASH";
 export type LedgerRow = ReferralCommission & { cashClaimRejectionReason?: string | null };
 /** Referral share payouts are counted in 1/100 of a share. */
 const SHARE_UNITS_PER_SHARE = 100;
-export const CASH_PAYMENT = "Cash is paid by the reSystem team after the 14-day hold; you'll be notified.";
+// Referral notices are not live yet, so the cash line promises only what this page shows.
+export const CASH_PAYMENT = "Cash is paid by the reSystem team after the hold. Its status changes to Paid here when the team has paid it.";
+// Rates and the hold are set per project and environment; these are the usual values, and each row shows its own.
 export const REFERRAL_RULES = [
-  "Direct referrals: you earn 30% of their purchase in shares or 15% in cash.",
-  "Second-tier referrals: you earn 10% of their purchase in shares or 5% in cash.",
-  `Choose shares or cash for each commission. It is paid after a 14-day hold from the confirmed purchase. ${CASH_PAYMENT}`,
+  "Direct referrals: you usually earn 30% of their purchase in shares or 15% in cash. Each commission shows its own rate.",
+  "Second-tier referrals: you usually earn 10% of their purchase in shares or 5% in cash.",
+  `Choose shares or cash for each commission. It is paid after a hold, usually 14 days from the confirmed purchase; each commission shows its date. ${CASH_PAYMENT}`,
 ] as const;
 export const NOT_ELIGIBLE = "Your referral link appears once your identity is verified in reID.";
 const SHARE_TEXT = "Join me on reSystem with my referral link.";

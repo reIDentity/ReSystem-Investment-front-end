@@ -113,8 +113,11 @@ export function MultichainProduct({ id }: { id: string }) {
   const asset: Asset = pay?.asset ?? "USDT";
   const [command, setCommand] = useState<Command | null>(null);
   const [resume, setResume] = useState<ReviewProgress | undefined>(undefined);
+  // The total the investor saw when choosing Buy. A fee-coin quote refreshes every 15 s, so the
+  // review keeps this figure instead of losing it when the live quote moves.
+  const [total, setTotal] = useState<string | undefined>(undefined);
   // A review closed while still waiting in reID can be reopened from the checkout note.
-  const [waiting, setWaiting] = useState<{ command: Command; progress: ReviewProgress } | null>(null);
+  const [waiting, setWaiting] = useState<{ command: Command; progress: ReviewProgress; total?: string } | null>(null);
   const revenue = useResource<MultichainRevenueResponse>(`projects/${id}/multichain/revenue`, 60000);
   const p = project.error ? undefined : project.data;
   const s = supply.error ? undefined : supply.data;
@@ -254,8 +257,8 @@ export function MultichainProduct({ id }: { id: string }) {
                 </div>
                 <DataState error={quote.error} onRetry={() => void quote.mutate()} />
                 </>}
-                {comingSoon ? <Tag tone="neutral">{COMING_SOON_LABEL}</Tag> : <button className="iv-button iv-primary iv-full" disabled={!canBuy} onClick={() => { if (!chain || !q) return; setResume(undefined); setCommand({ type: "BUY", projectId: id, chainId: chain.chainId, asset, quantity, amountAtomic: q.costAtomic, ...(referralCode ? { referralCode } : {}) }); }}>{block && saleLimit !== 0n ? BUY_BLOCK_LABELS[block] : q && valid ? `Buy ${count(quantity)} ${quantity === "1" ? "share" : "shares"} · ${q.costDisplay} ${q.symbol}` : "Buy shares"}</button>}
-                <p className="iv-muted">{waiting ? <>{waiting.command.type === "CLAIM" ? "Claim" : "Purchase"} waiting for approval – <button type="button" className="iv-text-link" onClick={() => { setResume(waiting.progress); setCommand(waiting.command); setWaiting(null); }}>Continue</button></> : notice === "coming_soon" ? COMING_SOON_NOTICE : saleLimit === 0n ? (current && !anyOpen ? "Sales haven't opened yet." : "There are no shares on sale now.") : block === "kyc" ? <>{KYC_NOTICE} <a className="iv-text-link" href={approvalOrigin} target="_blank" rel="noopener noreferrer">Verify in reID</a></> : block === "hni" ? <>{HNI_NOTICE} <Link className="iv-text-link" href="/invest/support">Contact support</Link> to join the waitlist.</> : block === "early_access" ? <>{EARLY_ACCESS_NOTICE} <Link className="iv-text-link" href="/invest/support">Ask support about early access</Link></> : "You'll approve the payment in your reID app. The first USDT payment on a network asks you to approve twice."}</p>
+                {comingSoon ? <Tag tone="neutral">{COMING_SOON_LABEL}</Tag> : <button className="iv-button iv-primary iv-full" disabled={!canBuy} onClick={() => { if (!chain || !q) return; setResume(undefined); setTotal(`${q.costDisplay} ${q.symbol}`); setCommand({ type: "BUY", projectId: id, chainId: chain.chainId, asset, quantity, amountAtomic: q.costAtomic, ...(referralCode ? { referralCode } : {}) }); }}>{block && saleLimit !== 0n ? BUY_BLOCK_LABELS[block] : q && valid ? `Buy ${count(quantity)} ${quantity === "1" ? "share" : "shares"} · ${q.costDisplay} ${q.symbol}` : "Buy shares"}</button>}
+                <p className="iv-muted">{waiting ? <>{waiting.command.type === "CLAIM" ? "Claim" : "Purchase"} waiting for approval – <button type="button" className="iv-text-link" onClick={() => { setResume(waiting.progress); setTotal(waiting.total); setCommand(waiting.command); setWaiting(null); }}>Continue</button></> : notice === "coming_soon" ? COMING_SOON_NOTICE : saleLimit === 0n ? (current && !anyOpen ? "Sales haven't opened yet." : "There are no shares on sale now.") : block === "kyc" ? <>{KYC_NOTICE} <a className="iv-text-link" href={approvalOrigin} target="_blank" rel="noopener noreferrer">Verify in reID</a></> : block === "hni" ? <>{HNI_NOTICE} <Link className="iv-text-link" href="/invest/support">Contact support</Link> to join the waitlist.</> : block === "early_access" ? <>{EARLY_ACCESS_NOTICE} <Link className="iv-text-link" href="/invest/support">Ask support about early access</Link></> : "You'll approve in reID. Paying with USDT needs two approvals: a USDT spending approval, then the purchase."}</p>
                 <small>Returns depend on future revenue. Review the exact transaction before signing.</small>
               </div>
             </div>
@@ -272,7 +275,7 @@ export function MultichainProduct({ id }: { id: string }) {
                     <td>{plainNetwork(h.network, chains.data?.chains.find((c) => c.chainId === h.chainId)?.name ?? h.network)}</td>
                     <td>{shares(h.shares)}</td>
                     <td>{validAtomic(h.claimableAtomic) ? `${units(h.claimableAtomic, h.usdtDecimals)} USDT` : "—"}</td>
-                    <td>{validAtomic(h.claimableAtomic) && BigInt(h.claimableAtomic) > 0n ? <button type="button" className="iv-button" onClick={() => { setResume(undefined); setCommand({ type: "CLAIM", projectId: id, chainId: h.chainId }); }}>Claim</button> : null}</td>
+                    <td>{validAtomic(h.claimableAtomic) && BigInt(h.claimableAtomic) > 0n ? <button type="button" className="iv-button" onClick={() => { setResume(undefined); setTotal(undefined); setCommand({ type: "CLAIM", projectId: id, chainId: h.chainId }); }}>Claim</button> : null}</td>
                   </tr>
                 ))}
               </tbody>
@@ -284,13 +287,13 @@ export function MultichainProduct({ id }: { id: string }) {
         <MultichainReview
           command={command}
           network={(() => { const c = live.find((item) => item.chainId === command.chainId); return c ? plainNetwork(c.network, c.name) : ""; })()}
-          total={command.type === "BUY" && q && q.costAtomic === command.amountAtomic ? `${q.costDisplay} ${q.symbol}` : undefined}
+          total={command.type === "BUY" ? total : undefined}
           payWith={command.type === "BUY" ? options.find((o) => o.chainId === command.chainId && o.asset === command.asset)?.label : undefined}
           resume={resume}
           onClose={(progress) => {
             setCommand(null);
             setResume(undefined);
-            setWaiting(progress ? { command, progress } : null);
+            setWaiting(progress ? { command, progress, total } : null);
             void supply.mutate();
             void portfolio.mutate();
             void quote.mutate();
@@ -308,7 +311,7 @@ const DONE = ["CONFIRMED", "INDEXED"];
 const STILL_PROCESSING_MS = 120000;
 
 function stepLabel(command: Command) {
-  if (command.type === "APPROVE_USDT") return "Allow payment (first time only)";
+  if (command.type === "APPROVE_USDT") return "USDT spending approval (step 1)";
   if (command.type === "CLAIM") return "Claim your earnings";
   return `Buy ${command.quantity} ${command.quantity === "1" ? "share" : "shares"}`;
 }
@@ -350,6 +353,11 @@ export function MultichainReview({ command, network, onClose, total, payWith, re
   const purchase = command.type !== "CLAIM";
   // Closing now would strand a request that reID is still waiting on.
   const pending = sent && !finished && !step?.error && (busy || (status !== undefined && !FINAL.includes(status)));
+  // Only a request past CREATED can be picked up again (the reopened review polls it). While it is
+  // still being prepared or submitted, closing passes no progress, so "Continue" is never offered
+  // for a review that could not move on; Activity and the "already waiting" message cover it.
+  const resumable = pending && !busy && status !== undefined && status !== "CREATED";
+  const progress = (): ReviewProgress | undefined => (resumable ? { steps, index } : undefined);
   const processing = status === "BROADCAST" || status === "SUBMITTING";
 
   function update(i: number, patch: Partial<Step>) {
@@ -423,7 +431,7 @@ export function MultichainReview({ command, network, onClose, total, payWith, re
   }, [processing, id, status]);
   const stillProcessing = processing && slow === `${id}:${status}`;
 
-  const title = command.type === "BUY" ? `Buy ${command.quantity} ${command.quantity === "1" ? "share" : "shares"}` : command.type === "APPROVE_USDT" ? "Allow USDT" : "Claim earnings";
+  const title = command.type === "BUY" ? `Buy ${command.quantity} ${command.quantity === "1" ? "share" : "shares"}` : command.type === "APPROVE_USDT" ? "Approve USDT spending" : "Claim earnings";
   const url = step?.intent ? safeApproval(step.intent.approvalUrl, approvalOrigin) : null;
   const claimAmount = holding && validAtomic(holding.claimableAtomic) ? `${units(holding.claimableAtomic, holding.usdtDecimals)} USDT` : "—";
   const rows: [string, string][] = command.type === "CLAIM"
@@ -436,7 +444,7 @@ export function MultichainReview({ command, network, onClose, total, payWith, re
   const feeLine = `Network fee paid separately in ${coin ?? "the network’s fee coin"}.`;
   const what = purchase ? "purchase" : "claim";
   return (
-    <Modal title={title} onClose={requestClose} guarded={pending}>
+    <Modal title={title} onClose={requestClose} guarded={pending} onDismissed={() => onClose(progress())}>
       <div className="iv-withdraw-summary">
         <dl>
           {rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
@@ -460,7 +468,7 @@ export function MultichainReview({ command, network, onClose, total, payWith, re
           <p>Your {what} is still waiting for approval in reID. You can come back to it from Activity.</p>
           <div className="iv-action-row">
             <button type="button" className="iv-button" onClick={() => setConfirmClose(false)}>Keep waiting</button>
-            <button type="button" className="iv-button iv-primary" onClick={() => onClose({ steps, index })}>Close</button>
+            <button type="button" className="iv-button iv-primary" onClick={() => onClose(progress())}>Close</button>
           </div>
         </div>
       ) : !sent ? (

@@ -23,11 +23,12 @@ class PlatformError extends Error { constructor(message, status, code) { super(m
 const children = ({ children }) => React.createElement(React.Fragment, null, children);
 const link = ({ href, children, ...rest }) => React.createElement('a', { href, ...rest }, children);
 // The dialog mock keeps the real close paths: the × button and the guarded flag.
-const Modal = ({ title, children, onClose, guarded }) => React.createElement('section', { role: 'dialog', 'aria-label': title, 'data-guarded': String(Boolean(guarded)) }, React.createElement('button', { type: 'button', 'aria-label': 'Close dialog', onClick: onClose }, '×'), children);
+// "Browser closes dialog" stands in for a close the browser forces (Chromium's repeated Escape), which reaches `onDismissed`.
+const Modal = ({ title, children, onClose, guarded, onDismissed }) => React.createElement('section', { role: 'dialog', 'aria-label': title, 'data-guarded': String(Boolean(guarded)) }, React.createElement('button', { type: 'button', 'aria-label': 'Close dialog', onClick: onClose }, '×'), React.createElement('button', { type: 'button', onClick: onDismissed ?? onClose }, 'Browser closes dialog'), children);
 const ui = {
   InvestorShell: children, Panel: ({ title, subtitle, children: inner }) => React.createElement('section', { 'aria-label': title }, subtitle ? React.createElement('p', null, subtitle) : null, inner),
   Tag: ({ children: inner }) => React.createElement('span', { 'data-tag': '' }, inner), Asset: () => null, Modal,
-  DataState: ({ error }) => (error ? React.createElement('p', { role: 'alert' }, error.message) : null),
+  DataState: ({ error, onRetry }) => (error ? React.createElement('div', null, React.createElement('p', { role: 'alert' }, error.message), onRetry ? React.createElement('button', { type: 'button', onClick: onRetry }, 'Retry') : null) : null),
 };
 const resource = data => ({ data, error: undefined, isLoading: false, mutate: async () => {} });
 const wallet = `0x${'1'.repeat(40)}`;
@@ -77,7 +78,8 @@ function checkout({ project = {}, phase = {}, kycStatus = 'approved', quote = {}
     'next/link': link,
     '@/lib/platform/client': { PlatformError, api: async (path, options = {}) => { calls.push([path, options.body]); if (api) return api(path, options); return { id: 't1', status: 'AWAITING_APPROVAL', approvalUrl: `${approvalOrigin}/approve/t1` }; } },
   }, {}, clock ?? {}).load('src/components/invest/MultichainProduct.tsx');
-  return { view: render(React.createElement(MultichainProduct, { id: 'p1' })), calls, requested, overview };
+  const view = render(React.createElement(MultichainProduct, { id: 'p1' }));
+  return { view, calls, requested, overview, rerender: () => view.rerender(React.createElement(MultichainProduct, { id: 'p1' })) };
 }
 const buyButton = view => view.container.querySelector('.iv-full');
 
@@ -130,11 +132,13 @@ test('early-access answers apply only to the same active early-access phase', ()
 });
 
 test('a refusal that still gets through shows the backend reason, not a generic permission error', () => {
-  for (const [reason, text] of [['KYC_REQUIRED', /Complete identity verification \(KYC\) in reID/], ['KYC_RECONNECT_REID', /connect it again/], ['KYC_CONNECT_REID', /Connect reID/], ['KYC_REID_UNAVAILABLE', /could not be reached/], ['MC_HNI_ONLY', /approved HNI investors only/], ['MC_WHITELIST_ONLY', /approved early-access investors/]]) {
+  for (const [reason, text] of [['KYC_REQUIRED', /^Verify your identity in reID before buying\. Open reID, finish verification, then try again\.$/], ['KYC_RECONNECT_REID', /connect it again/], ['KYC_CONNECT_REID', /Connect reID/], ['KYC_REID_UNAVAILABLE', /could not be reached/], ['MC_HNI_ONLY', /approved HNI investors only\. Contact Support to join the waitlist\.$/], ['MC_WHITELIST_ONLY', /approved early-access investors/]]) {
     const error = publicApiError({ error: { reason } });
     assert.equal(error.code, reason);
     assert.match(error.message, text);
+    assert.doesNotMatch(error.message, /\bKYC\b|Contact support/, 'plain words: no jargon, and Support is named as the page');
   }
+  assert.equal(publicApiError({ error: { reason: 'MC_APPROVE_USDT' } }).message, 'Approve USDT spending first (step 1), then buy.');
 });
 
 // ---------- Q7: costs up front ----------
@@ -208,9 +212,9 @@ test('Claim shows the amount and network, and needs the fee coin before it can b
 });
 
 test('a refused purchase keeps the backend reason and offers the matching next step', async () => {
-  const kyc = review({ command: { type: 'BUY', projectId: 'p1', chainId: 97, asset: 'USDT', quantity: '4', amountAtomic: '100000000' }, resources: { chains }, api: async () => { throw new PlatformError('Complete identity verification (KYC) in reID before buying.', 403, 'KYC_REQUIRED'); } });
+  const kyc = review({ command: { type: 'BUY', projectId: 'p1', chainId: 97, asset: 'USDT', quantity: '4', amountAtomic: '100000000' }, resources: { chains }, api: async () => { throw new PlatformError('Verify your identity in reID before buying. Open reID, finish verification, then try again.', 403, 'KYC_REQUIRED'); } });
   fireEvent.click(kyc.view.getByRole('button', { name: 'Send to reID' }));
-  await waitFor(() => assert.ok(kyc.view.getByText('Complete identity verification (KYC) in reID before buying.')));
+  await waitFor(() => assert.ok(kyc.view.getByText('Verify your identity in reID before buying. Open reID, finish verification, then try again.')));
   assert.equal(kyc.view.getByRole('link', { name: 'Verify in reID' }).getAttribute('href'), approvalOrigin);
   cleanup();
   const pending = review({ command: { type: 'BUY', projectId: 'p1', chainId: 97, asset: 'USDT', quantity: '4', amountAtomic: '100000000' }, resources: { chains }, api: async () => { throw new PlatformError('You already have a purchase waiting on this network.', 409, 'MC_PENDING'); } });
@@ -236,6 +240,43 @@ test('closing while reID approval is pending asks first, and the checkout note c
   assert.ok(view.getByText(/Purchase waiting for approval –/));
   fireEvent.click(view.getByRole('button', { name: 'Continue' }));
   assert.ok(view.getByText(/Approve in your reID app/), 'the same request reopens without a new one');
+});
+
+test('a review closed while it is still being sent to reID is not offered as "Continue"', async () => {
+  let release;
+  const { view, calls } = checkout({ api: path => path === 'multichain/transactions' ? new Promise(resolve => { release = () => resolve({ id: 't1', status: 'AWAITING_APPROVAL', approvalUrl: `${approvalOrigin}/approve/t1` }); }) : { id: 't1', status: 'AWAITING_APPROVAL', approvalUrl: null } });
+  fireEvent.click(buyButton(view));
+  fireEvent.click(view.getByRole('button', { name: 'Send to reID' }));
+  await waitFor(() => assert.equal(calls.length, 1));
+  assert.equal(view.getByRole('dialog').dataset.guarded, 'true', 'still guarded while the request is in flight');
+  fireEvent.click(view.getByRole('button', { name: 'Close dialog' }));
+  fireEvent.click(view.getByRole('button', { name: 'Close' }));
+  assert.equal(view.queryByRole('dialog'), null);
+  assert.equal(view.queryByRole('button', { name: 'Continue' }), null, 'a request with no intent yet could never move on if reopened');
+  await act(async () => { release(); });
+});
+
+test('when the browser closes a waiting review itself, the checkout note can still reopen it', async () => {
+  const { view } = checkout();
+  fireEvent.click(buyButton(view));
+  fireEvent.click(view.getByRole('button', { name: 'Send to reID' }));
+  await waitFor(() => assert.ok(view.getByText(/Approve in your reID app/)));
+  fireEvent.click(view.getByRole('button', { name: 'Browser closes dialog' }));
+  assert.equal(view.queryByRole('dialog'), null, 'React state follows the closed dialog, so Buy works again');
+  fireEvent.click(view.getByRole('button', { name: 'Continue' }));
+  assert.ok(view.getByText(/Approve in your reID app/), 'the same request reopens without a new one');
+});
+
+test('the review keeps the total shown at Buy when a fee-coin quote refreshes', () => {
+  const quote = {};
+  const { view, rerender } = checkout({ quote });
+  fireEvent.click(view.getByRole('radio', { name: /BNB on BNB Smart Chain/ }));
+  fireEvent.click(buyButton(view));
+  const total = () => view.getByRole('dialog').querySelector('.iv-summary-total dd').textContent;
+  assert.equal(total(), '0.16 BNB');
+  Object.assign(quote, { costDisplay: '0.17', costAtomic: '170000000000000000' });
+  rerender();
+  assert.equal(total(), '0.16 BNB', 'not "—" after the 15-second refresh');
 });
 
 // ---------- Q12: plain end states ----------
@@ -374,4 +415,19 @@ test('Explore categories cover every catalogue page, so a match on a later page 
   fireEvent.click(view.getByRole('tab', { name: 'Services' }));
   assert.deepEqual([...view.container.querySelectorAll('.iv-explore-card h2')].map(node => node.textContent), ['Clinic']);
   assert.equal(view.queryByRole('button', { name: /Next projects/ }), null, 'a category view already covers all pages');
+});
+
+test('if a later catalogue page fails, every category stays and a chosen one offers Retry instead of the tabs vanishing', async () => {
+  const pages = [{ items: [project('p1', 'Solar', 'Finance')], nextCursor: 'c2' }, { items: [project('p2', 'Clinic', 'Services')], nextCursor: null }];
+  let fail = true;
+  const { view, calls } = explore(pages, path => { if (fail) throw new Error('offline'); return path === 'projects?cursor=c2' ? pages[1] : null; });
+  await waitFor(() => assert.deepEqual(view.getAllByRole('tab').map(tab => tab.textContent), ['All', 'Finance', 'Real-world assets', 'Identity', 'Services', 'Infrastructure']));
+  fireEvent.click(view.getByRole('tab', { name: 'Services' }));
+  assert.ok(view.getByRole('alert'));
+  assert.equal(view.container.querySelector('.iv-explore-empty'), null, 'never a false "nothing here"');
+  fail = false;
+  fireEvent.click(view.getByRole('button', { name: 'Retry' }));
+  await waitFor(() => assert.deepEqual([...view.container.querySelectorAll('.iv-explore-card h2')].map(node => node.textContent), ['Clinic']));
+  assert.deepEqual(calls, ['projects?cursor=c2', 'projects?cursor=c2']);
+  assert.deepEqual(view.getAllByRole('tab').map(tab => tab.textContent), ['All', 'Finance', 'Services']);
 });

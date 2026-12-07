@@ -231,3 +231,31 @@ test('Q14: loading and unavailable states use plain words, per screen when given
   const source = readFileSync(new URL('../src/components/invest/InvestorUI.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /Loading verified data|platform service|backend is not configured|useFeedbackMessage/);
 });
+
+// ---------- Q11: the dialog follows a close the browser forces ----------
+test('Q11: a cancel the browser allows goes to onClose; a forced close reaches onDismissed once; unmounting reports nothing', () => {
+  const proto = window.HTMLDialogElement.prototype;
+  const saved = { showModal: proto.showModal, close: proto.close };
+  proto.showModal = function () { this.setAttribute('open', ''); };
+  proto.close = function () { if (!this.hasAttribute('open')) return; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
+  try {
+    const { ui } = shell();
+    cleanup();
+    const seen = [];
+    const view = render(React.createElement(ui.Modal, { title: 'Buy 4 shares', guarded: true, onClose: () => seen.push('close'), onDismissed: () => seen.push('dismissed') }, React.createElement('p', null, 'body')));
+    const dialog = view.container.querySelector('dialog');
+    assert.equal(dialog.hasAttribute('open'), true);
+    const allowed = new window.Event('cancel', { cancelable: true });
+    dialog.dispatchEvent(allowed);
+    assert.equal(allowed.defaultPrevented, true);
+    assert.deepEqual(seen, ['close']);
+    // Chromium: a repeated Escape with no user activation fires a cancel that cannot be prevented, then closes.
+    dialog.dispatchEvent(new window.Event('cancel', { cancelable: false }));
+    assert.deepEqual(seen, ['close'], 'the forced cancel is left to the close event');
+    dialog.close();
+    assert.deepEqual(seen, ['close', 'dismissed']);
+    dialog.setAttribute('open', '');
+    view.unmount();
+    assert.deepEqual(seen, ['close', 'dismissed'], 'closing on unmount is not reported as dismissed');
+  } finally { Object.assign(proto, saved); }
+});

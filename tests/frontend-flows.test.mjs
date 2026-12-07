@@ -347,7 +347,8 @@ test('buying with USDT shows a summary first, then adds the one-time allowance s
   assert.deepEqual(calls, [], 'nothing reaches reID before Send to reID');
   fireEvent.click(view.getByRole('button', { name: 'Send to reID' }));
   await waitFor(() => assert.ok(view.getByText(/Approve in your reID app/)));
-  assert.ok(view.getByText('Allow payment (first time only)'));
+  assert.ok(view.getByText('USDT spending approval (step 1)'));
+  assert.ok(view.getByRole('dialog', { name: 'Buy 1 share' }));
   assert.ok(view.getByText('Buy 1 share'));
   assert.equal(view.queryByText('Prepare'), null);
   assert.deepEqual(calls.slice(0, 3), [['multichain/transactions', 'BUY'], ['multichain/transactions', 'APPROVE_USDT'], ['multichain/transactions/allow-1/submit', null]]);

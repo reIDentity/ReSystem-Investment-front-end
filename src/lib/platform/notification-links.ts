@@ -21,8 +21,9 @@ const referralKey = new RegExp(`^referral:(?:cash-paid|cash-rejected):${ID}$`);
 
 export function notificationLink(href: string, eventKey?: string | null): NotificationLink {
   const key = typeof eventKey === "string" ? eventKey : "";
-  const transaction = href.match(transactionHref);
-  if (transaction) return { path: `/invest/activity?intent=${transaction[1]}`, label: "View transaction" };
+  // /transactions/<id> is the older INFRA transaction link. Those never appear in the multichain
+  // Activity list, so they open Activity without asking it to find (and highlight) the id.
+  if (transactionHref.test(href)) return { path: "/invest/activity", label: "View activity" };
   const support = href.match(supportHref);
   if (support) return { path: `/invest/support?ticket=${support[1]}`, label: "Open ticket" };
   const project = href.match(projectHref);

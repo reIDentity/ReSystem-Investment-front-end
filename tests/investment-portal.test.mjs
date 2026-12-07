@@ -274,7 +274,7 @@ test('KYC and HNI notices appear in the existing notice slot, with the support l
   assert.equal(hni.view.getByRole('link', { name: 'Contact support' }).getAttribute('href'), '/invest/support');
   cleanup();
   const open = checkout();
-  assert.ok(open.view.getByText(/You'll approve the payment in your reID app/));
+  assert.ok(open.view.getByText(/You'll approve in reID\. Paying with USDT needs two approvals: a USDT spending approval, then the purchase\./));
 });
 
 // ---------- Referral page ----------
@@ -311,7 +311,10 @@ test('before verification the referral page links to reID and hides the empty ta
   assert.ok(view.getByText('HOW YOU EARN'));
   assert.deepEqual([...view.container.querySelectorAll('ul.iv-mcw-rules > li')].map(li => li.textContent), [...mod.REFERRAL_RULES]);
   assert.equal(mod.REFERRAL_RULES.length, 3);
-  assert.match(mod.REFERRAL_RULES[2], /paid by the reSystem team after the 14-day hold; you'll be notified/);
+  assert.match(mod.REFERRAL_RULES[2], /paid by the reSystem team after the hold\. Its status changes to Paid here when the team has paid it\./);
+  // Rates and the hold are per project, so the rules say "usually" and promise no notification that is not live yet.
+  assert.match(mod.REFERRAL_RULES[0], /usually earn 30%.*Each commission shows its own rate\./);
+  assert.doesNotMatch(mod.REFERRAL_RULES.join(' '), /notified/);
 });
 
 test('an unverified investor who already has commissions still sees them', () => {
@@ -333,7 +336,7 @@ test('the referral page shows code, link, the masked two-level tree and a locked
   assert.ok(view.getByText('1 Dec 2026'));
   assert.ok(view.getByText('Bo***b'));
   assert.equal(view.queryByRole('link', { name: /Open reID to verify/ }), null);
-  assert.ok(view.getByText(/30% of their purchase in shares or 15% in cash/));
+  assert.ok(view.getByText(/usually earn 30% of their purchase in shares or 15% in cash/));
   assert.ok(view.getByText('1.2 shares'));
   // Both values are shown as text before choosing, and the buttons carry the amount and the row they act on.
   assert.ok(view.getByText('Shares: 30 USDT worth (30%)'));
@@ -346,7 +349,7 @@ test('the referral page shows code, link, the masked two-level tree and a locked
   fireEvent.click(take);
   const dialog = view.getByRole('dialog', { name: 'Take cash' });
   assert.match(dialog.textContent, /15 USDT in cash \(15%\).*final/);
-  assert.match(dialog.textContent, /paid by the reSystem team after the 14-day hold; you'll be notified/);
+  assert.match(dialog.textContent, /paid by the reSystem team after the hold\. Its status changes to Paid here/);
   assert.equal(calls.length, 0);
   fireEvent.click(dialog.querySelector('.iv-primary'));
   await waitFor(() => assert.ok(view.getByText('15 USDT in cash')));
@@ -604,7 +607,7 @@ test('with the flag off and today\'s backend, checkout is unchanged: no referral
   assert.equal(view.queryByText(KYC_NOTICE), null);
   assert.equal(view.queryByText(/HNI/), null);
   assert.equal(view.queryByText('Coming soon'), null);
-  assert.ok(view.getByText(/You'll approve the payment in your reID app/));
+  assert.ok(view.getByText(/You'll approve in reID\. Paying with USDT needs two approvals: a USDT spending approval, then the purchase\./));
   assert.deepEqual([...view.container.querySelectorAll('.iv-order-summary dt')].map(node => node.textContent), ['Shares', 'Price per share']);
   fireEvent.click(buyButton(view));
   sendToReid(view);

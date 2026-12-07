@@ -3,7 +3,7 @@ import Image from "next/image";
 import { useActionFeedback } from "../ActionFeedback";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 import { Logo } from "@/components/Logo";
 import { usePlatform, useResource } from "./PlatformProvider";
 import { routeResources } from "@/lib/platform/read-ahead";
@@ -96,11 +96,25 @@ export function CopyButton({ value, children = "Copy address", copiedMessage = "
     finally { pending.current = false; }
   }}>{copied === value ? "Copied ✓" : children}</button>;
 }
-/** `guarded`: outside clicks are ignored and Escape asks `onClose` instead of closing the dialog itself. */
-export function Modal({ title, children, onClose, guarded = false }: { title: string; children: ReactNode; onClose: () => void; guarded?: boolean }) {
+/**
+ * `guarded`: outside clicks are ignored and Escape asks `onClose` instead of closing the dialog itself.
+ * The browser can still close the dialog on its own (Chromium lets a repeated Escape through when there
+ * was no user activation in between, whatever `cancel` does). `onDismissed` (default `onClose`) then
+ * runs, so React state never keeps an invisible dialog mounted.
+ */
+export function Modal({ title, children, onClose, guarded = false, onDismissed }: { title: string; children: ReactNode; onClose: () => void; guarded?: boolean; onDismissed?: () => void }) {
   const ref = useRef<HTMLDialogElement>(null); const id = useId(); const { registerDialog } = useActionFeedback();
-  useEffect(() => { const dialog = ref.current; if (!dialog) return; dialog.showModal(); const release = registerDialog(dialog); return () => { release(); dialog.close(); }; }, [registerDialog]);
-  return <dialog ref={ref} className="iv-modal" onCancel={e => { if (guarded) e.preventDefault(); onClose(); }} aria-labelledby={id} onClick={e => { if (e.target === e.currentTarget && !guarded) onClose(); }}><div className="iv-modal-heading"><h2 id={id}>{title}</h2><button onClick={onClose} aria-label="Close dialog">×</button></div>{children}</dialog>;
+  const dismissed = useEffectEvent(() => (onDismissed ?? onClose)());
+  useEffect(() => {
+    const dialog = ref.current; if (!dialog) return;
+    dialog.showModal(); const release = registerDialog(dialog);
+    const closed = () => dismissed();
+    dialog.addEventListener("close", closed);
+    // Unmounting closes the dialog without reporting it as dismissed.
+    return () => { dialog.removeEventListener("close", closed); release(); dialog.close(); };
+  }, [registerDialog]);
+  // A cancel the browser lets us prevent goes to `onClose`; one it does not ends in the close listener above.
+  return <dialog ref={ref} className="iv-modal" onCancel={e => { if (!e.cancelable) return; e.preventDefault(); onClose(); }} aria-labelledby={id} onClick={e => { if (e.target === e.currentTarget && !guarded) onClose(); }}><div className="iv-modal-heading"><h2 id={id}>{title}</h2><button onClick={onClose} aria-label="Close dialog">×</button></div>{children}</dialog>;
 }
 type DataStateProps = { loading?: boolean; error?: unknown; empty?: boolean; onRetry?: () => void; children?: ReactNode; label?: string };
 /** Load failures read as plain words; a specific, known reason (and any Support reference) is kept (Q14). */

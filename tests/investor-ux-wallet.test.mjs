@@ -39,15 +39,16 @@ const portfolio = { wallet, tronWallet: 'TSyntheticTron', items: [{ projectId: '
 ] }] };
 const row = (id, type, status, extra = {}) => ({ id, type, status, source: 'app', chainId: 97, network: 'bsc-testnet', projectId: 'p1', projectTitle: 'Synthetic Project', quantity: null, asset: null, amountAtomic: null, decimals: null, symbol: null, txHash: null, explorerUrl: null, at: '2026-12-07T08:00:00Z', ...extra });
 
-function walletModule(resources, { search = '', feed = [] } = {}) {
+function walletModule(resources, { search = '', feed = [], nextCursor = null } = {}) {
+  const platform = { usePlatform: () => ({ user, live: true, approvalOrigin: origin }), useResource: path => (typeof resources[path] === 'function' ? resources[path]() : resource(resources[path])) };
   const mod = clientRenderer({
-    './PlatformProvider': { usePlatform: () => ({ user, live: true, approvalOrigin: origin }), useResource: path => (typeof resources[path] === 'function' ? resources[path]() : resource(resources[path])) },
-    './InvestorUI': ui,
+    './PlatformProvider': platform, '../PlatformProvider': platform,
+    './InvestorUI': ui, '../InvestorUI': ui,
     './MultichainProduct': { MultichainReview: () => null },
     '@/lib/platform/client': { api: async () => ({ items: [], nextCursor: null }) },
     'next/image': props => React.createElement('img', { alt: props.alt }),
     'next/navigation': { useSearchParams: () => new URLSearchParams(search) },
-    'swr/infinite': () => ({ data: [{ items: feed, nextCursor: null }], error: undefined, isLoading: false, isValidating: false, size: 1, setSize: async () => {}, mutate: async () => {} }),
+    'swr/infinite': () => ({ data: [{ items: feed, nextCursor }], error: undefined, isLoading: false, isValidating: false, size: 1, setSize: async () => {}, mutate: async () => {} }),
   }).load('src/components/invest/MultichainWallet.tsx');
   return mod;
 }
@@ -70,13 +71,13 @@ test('Deposit names every option as a test network and warns that real exchange 
 test('Deposit recommends a configured fee-coin amount for the chosen network (Q7)', () => {
   const mod = walletModule({ 'multichain/wallet': walletData() }, { search: 'network=tron-nile&asset=fee' });
   const view = render(React.createElement(mod.MultichainDeposit));
-  assert.ok(view.getByText('Send at least ~100 TRX, enough for about 3 purchases.'));
+  assert.ok(view.getByText('Send about 100 TRX. That usually covers about 3 purchases; fees vary.'));
   fireEvent.click(view.getByRole('radio', { name: /^BNB Smart Chain testnet/ }));
-  assert.ok(view.getByText('Send at least ~0.01 BNB, enough for about 10 purchases.'));
+  assert.ok(view.getByText('Send about 0.01 BNB. That usually covers about 10 purchases; fees vary.'));
   fireEvent.click(view.getByRole('radio', { name: /^Ethereum Sepolia/ }));
-  assert.ok(view.getByText('Send at least ~0.05 ETH, enough for about 5 purchases.'));
+  assert.ok(view.getByText('Send about 0.05 ETH. That usually covers about 5 purchases; fees vary.'));
   fireEvent.click(view.getByRole('radio', { name: /^USDT/ }));
-  assert.match(view.getByText(/You’ll also need a little ETH/).textContent, /send at least ~0\.05 ETH/);
+  assert.match(view.getByText(/You’ll also need a little ETH/).textContent, /send about 0\.05 ETH/);
 });
 
 test('Deposit confirms an arrival against the balance seen when the page opened, with a next step (Q16)', () => {
@@ -162,8 +163,14 @@ test('Home shows four KPIs with Pending, the holdings section and one More proje
   assert.equal(kpis[3].querySelector('strong').textContent, '2');
   assert.equal(kpis[3].querySelector('small').textContent, 'Purchases and claims waiting');
   assert.equal(kpis[1].querySelector('small').textContent, 'On 1 network – open My earnings');
-  const holding = view.container.querySelector('.iv-holding-card');
+  // The four KPI cards sit on the Figma 4-column .iv-kpis grid (2 x 2 at 1023px and below).
+  assert.match(kpis[0].parentElement.className, /\biv-kpis\b/);
+  // The approved Figma Home holdings markup and card classes (7:844).
+  const panel = view.container.querySelector('.iv-holdings.iv-home-holdings');
+  assert.equal(panel.querySelector('.iv-panel-toolbar h2').textContent, 'Your holdings');
+  const holding = panel.querySelector('.iv-holding-card.iv-home-holding-card');
   assert.equal(holding.querySelector('h3').textContent, 'Synthetic Project');
+  assert.equal(holding.querySelector('.iv-home-claim-amount').textContent, '1.5 USDT');
   assert.deepEqual([...holding.querySelectorAll('dt')].map(dt => dt.textContent), ['Shares', 'To claim', 'Claimed']);
   assert.deepEqual([...holding.querySelectorAll('dd')].map(dd => dd.textContent), ['3', '1.5 USDT', '0.25 USDT']);
   assert.equal(holding.querySelector('a.iv-primary').textContent, 'Manage');
@@ -238,6 +245,12 @@ test('Activity opened from a notification highlights that transaction, or says i
     const missing = render(React.createElement(mod.MultichainActivity, { intent: 'unknown' }));
     assert.ok(missing.getByText(/This transaction is still being processed/));
     assert.equal(missing.container.querySelectorAll('[aria-current="true"]').length, 0);
+    missing.unmount();
+    // With more pages to load, an older transaction may simply be further down: never call it still processing.
+    const paged = walletModule({}, { feed, nextCursor: 'page-2' });
+    const older = render(React.createElement(paged.MultichainActivity, { intent: 'older' }));
+    assert.ok(older.getByText('This transaction is further down. Load more to find it.'));
+    assert.equal(older.queryByText(/still being processed/), null);
   } finally { window.HTMLElement.prototype.scrollIntoView = original; }
 });
 
@@ -250,7 +263,8 @@ test('the Activity page passes only a safe intent id to the screen', () => {
 // ---------- Q21: notification routing ----------
 test('notifications route by destination with matching link labels, and unknown kinds stay safe (Q21)', () => {
   const cases = [
-    [['/transactions/abc'], '/invest/activity?intent=abc', 'View transaction'],
+    // Older INFRA /transactions links never appear in the multichain Activity list, so they ask it to find nothing.
+    [['/transactions/abc'], '/invest/activity', 'View activity'],
     [['/invest/activity', 'intent:abc123:CONFIRMED'], '/invest/activity?intent=abc123', 'View transaction'],
     [['/support/t1'], '/invest/support?ticket=t1', 'Open ticket'],
     [['/projects/p1'], '/invest/products/p1', 'View project'],
@@ -352,7 +366,7 @@ test('Support can send an image on its own, shows the chosen file with Remove an
   assert.equal(view.queryByText(/Image: synthetic-receipt\.png/), null);
   assert.equal(send().disabled, true);
   fireEvent.change(view.getByLabelText('Choose private support image'), { target: { files: [new File([], 'empty.png', { type: 'image/png' })] } });
-  const error = view.getByText('Choose an image no larger than 3 MiB.');
+  const error = view.getByText('Choose an image no larger than 3 MB.');
   const composer = view.getByLabelText('Your reply').closest('form');
   assert.ok(error.compareDocumentPosition(composer) & window.Node.DOCUMENT_POSITION_FOLLOWING, 'error sits above the composer');
   fireEvent.change(view.getByLabelText('Choose private support image'), { target: { files: [file] } });

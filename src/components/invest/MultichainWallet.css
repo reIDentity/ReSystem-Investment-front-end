@@ -58,7 +58,9 @@
   .iv-deposit-page .iv-deposit-address { flex-direction:column; align-items:center; }
   .iv-deposit-page .iv-deposit-address > div:last-child { width:100%; }
 }
-.iv-mcw-holdings .iv-holding-grid { margin-top:14px; }
+/* Home's four KPI cards (L2) sit on the Figma .iv-kpis grid: four columns, two by two at 1023px and below (investor.css). */
+.iv-mcw-kpis.iv-kpis { grid-template-columns:repeat(4,minmax(0,1fr)); }
+@media (max-width:1023px) { .iv-mcw-kpis.iv-kpis { grid-template-columns:repeat(2,1fr); } }
 /* My earnings on phones: each network row becomes a stacked card with a full-width Claim button. Desktop keeps the table. */
 @media (max-width:767px) {
   .iv-mcw-earnings, .iv-mcw-earnings tbody, .iv-mcw-earnings tr, .iv-mcw-earnings td { display:block; width:100%; }

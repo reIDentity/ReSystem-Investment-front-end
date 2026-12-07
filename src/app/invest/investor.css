@@ -611,7 +611,7 @@
   .iv-page-heading { padding:22px 2px 18px; }
   .iv-page-heading p { font-size:12px; }
   .iv-heading-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; margin:0; gap:8px; }
-  .iv-network { grid-column:1/-1; justify-self:start; min-height:38px; font-size:12px; padding:0 10px; gap:5px; }
+  .iv-network { grid-column:1/-1; justify-self:start; min-height:38px; font-size:10px; padding:0 10px; gap:5px; }
   .iv-heading-actions .iv-button { min-height:44px; padding:10px 12px; font-size:12px; }
   .iv-kpis { gap:10px; }
   .iv-kpi { border-radius:18px; padding:16px; min-height:175px; }

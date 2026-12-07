@@ -11,6 +11,7 @@ import { formatShares, totalShares, unitsPerBlockOf } from "@/lib/platform/porta
 import { CopyButton, DataState, Initials, InvestorShell, Panel, Tag } from "./InvestorUI";
 import { MultichainReview, type Command } from "./MultichainProduct";
 import { usePlatform, useResource } from "./PlatformProvider";
+import { ProjectIcon } from "./platform/ProjectIcon";
 import "./MultichainWallet.css";
 
 type Network = MultichainWalletResponse["networks"][number];
@@ -308,8 +309,8 @@ export function MultichainDeposit() {
               <strong>{arrivals.length ? `Received ${arrivals.join(" and ")}. Next: choose a project` : "We’ll show it here when it arrives."}</strong>
               {arrivals.length ? <span><Link className="iv-text-link" href="/invest/explore">Buy shares</Link></span> : null}
               <span>You have {amount(network.usdt.balanceAtomic, network.usdt.decimals, "USDT")} and {amount(network.native.balanceAtomic, network.native.decimals, network.native.symbol)} on {meta.short}. This updates every 30 seconds.</span>
-              {kind === "FEE" && guide ? <span>Send at least ~{guide.amount} {coin}, enough for about {guide.purchases} purchases.</span> : null}
-              {kind === "USDT" && noFee ? <span>You’ll also need a little {coin} for the network fee{guide ? ` (send at least ~${guide.amount} ${coin})` : ""}. <button type="button" className="iv-text-link" onClick={() => setKind("FEE")}>Add {coin}</button></span> : null}
+              {kind === "FEE" && guide ? <span>Send about {guide.amount} {coin}. That usually covers about {guide.purchases} purchases; fees vary.</span> : null}
+              {kind === "USDT" && noFee ? <span>You’ll also need a little {coin} for the network fee{guide ? ` (send about ${guide.amount} ${coin})` : ""}. <button type="button" className="iv-text-link" onClick={() => setKind("FEE")}>Add {coin}</button></span> : null}
             </div>
           ) : null}
         </Panel>
@@ -546,7 +547,8 @@ export function MultichainActivityFeed({ network = "", type = "", intent }: { ne
       )}
       {intent && pages.data && !pages.error && !found ? (
         <p className="iv-muted" role="status">
-          This transaction is still being processed. It will appear here once it is recorded.
+          {/* Only a fully loaded feed can say the transaction is not recorded yet; an older one may be on a later page. */}
+          {more ? "This transaction is further down. Load more to find it." : "This transaction is still being processed. It will appear here once it is recorded."}
         </p>
       ) : null}
       {items.length ? (
@@ -601,19 +603,20 @@ export function MultichainActivity({ intent }: { intent?: string }) {
   );
 }
 
+/** The approved Figma Home holding card (7:844), with this project's own artwork where it has one. */
 function HoldingCard({ holding }: { holding: Holding }) {
   const claimable = claimableOf(holding);
   const claimed = holding.chains.reduce((sum, c) => sum + (usdtSix(c.claimedAtomic, c.usdtDecimals) ?? 0n), 0n);
   const readable = (field: "claimableAtomic" | "claimedAtomic") => holding.chains.every((c) => atomic(c[field]));
   return (
-    <article className="iv-holding-card">
+    <article className="iv-holding-card iv-home-holding-card">
       <div className="iv-holding-title">
-        <Initials name={holding.title.slice(0, 2).toUpperCase()} />
+        <ProjectIcon id={holding.projectId} title={holding.title} />
         <div>
           <h3>{holding.title}</h3>
           <small>{holding.chains.map((c) => networkName(c.network)).join(" · ")}</small>
         </div>
-        {claimable > 0n ? <Tag tone="green">To claim</Tag> : null}
+        <Tag tone={claimable > 0n ? "green" : "neutral"}>{claimable > 0n ? "To claim" : "Holding"}</Tag>
       </div>
       <dl>
         <div>
@@ -622,7 +625,7 @@ function HoldingCard({ holding }: { holding: Holding }) {
         </div>
         <div>
           <dt>To claim</dt>
-          <dd>{readable("claimableAtomic") ? `${units(claimable.toString(), 6)} USDT` : "—"}</dd>
+          <dd className="iv-home-claim-amount">{readable("claimableAtomic") ? `${units(claimable.toString(), 6)} USDT` : "—"}</dd>
         </div>
         <div>
           <dt>Claimed</dt>
@@ -692,18 +695,21 @@ export function MultichainHome() {
   ];
   return (
     <InvestorShell page="home" title={`Welcome back, ${user.name.split(/\s+/)[0]}`} subtitle="Your balance, shares and earnings at a glance">
-      <div className="iv-mcw-kpis">
+      <div className="iv-mcw-kpis iv-kpis">
         {cards.map((card) => (
           <KpiCard key={card.title} {...card} />
         ))}
       </div>
       <DataState error={wallet.error || portfolio.error} onRetry={() => { void wallet.mutate(); void portfolio.mutate(); }} />
-      <Panel title="Your holdings" className="iv-mcw-holdings">
+      <Panel className="iv-holdings iv-home-holdings">
+        <div className="iv-panel-toolbar"><h2>Your holdings</h2></div>
         {portfolio.isLoading ? <Loading>Loading your shares…</Loading> : null}
         {items && items.length === 0 ? (
-          <p className="iv-empty">
-            You don’t hold any shares yet. <Link href="/invest/explore">Explore projects</Link>
-          </p>
+          <div className="iv-home-holdings-empty" role="status">
+            <strong>You don’t hold any shares yet</strong>
+            <p>Explore projects and build your portfolio at your own pace.</p>
+            <Link className="iv-button" href="/invest/explore">Explore projects →</Link>
+          </div>
         ) : null}
         {items?.length ? (
           <div className="iv-holding-grid">

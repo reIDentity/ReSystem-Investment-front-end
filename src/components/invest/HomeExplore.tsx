@@ -55,9 +55,14 @@ export function ProjectCard({ project, ownedQuantity }: { project: Project; owne
   </Link>;
 }
 
-/** Every catalogue page after the first, followed only when the catalogue has more than one page. */
+/**
+ * Every catalogue page after the first, followed only when the catalogue has more than one page.
+ * `failed` means a later page could not be read (or the catalogue is longer than the pages followed);
+ * `retry` reads them again, and `retrying` is true while it does.
+ */
 function useRemainingCatalogue(first: ProjectPage | undefined) {
-  const [loaded, setLoaded] = useState<{ from: string; items: Project[]; complete: boolean } | null>(null);
+  const [loaded, setLoaded] = useState<{ from: string; attempt: number; items: Project[]; complete: boolean } | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const from = first?.nextCursor ?? null;
   useEffect(() => {
     if (!from) return;
@@ -70,13 +75,19 @@ function useRemainingCatalogue(first: ProjectPage | undefined) {
         items.push(...(next.items as Project[]));
         cursor = next.nextCursor;
       }
-      if (!cancelled) setLoaded({ from, items, complete: !cursor });
-    })().catch(() => { if (!cancelled) setLoaded({ from, items: [], complete: false }); });
+      if (!cancelled) setLoaded({ from, attempt, items, complete: !cursor });
+    })().catch(() => { if (!cancelled) setLoaded({ from, attempt, items: [], complete: false }); });
     return () => { cancelled = true; };
-  }, [from]);
-  if (!first || first.nextCursor === null) return { items: [] as Project[], complete: true };
-  return loaded && loaded.from === from ? { items: loaded.items, complete: loaded.complete } : { items: [] as Project[], complete: false };
+  }, [from, attempt]);
+  const retry = () => setAttempt(value => value + 1);
+  if (!first || first.nextCursor === null) return { items: [] as Project[], complete: true, failed: false, retrying: false, retry };
+  const same = loaded && loaded.from === from ? loaded : null;
+  if (same && same.attempt === attempt) return { items: same.items, complete: same.complete, failed: !same.complete, retrying: false, retry };
+  return { items: [] as Project[], complete: false, failed: false, retrying: Boolean(same && !same.complete), retry };
 }
+
+/** Shown when a category is chosen but the rest of the catalogue could not be read. */
+const CATALOGUE_UNAVAILABLE = Object.assign(new Error("Project catalogue unavailable"), { transient: true });
 
 export function InvestorExplore() {
   const [cursor, setCursor] = useState<string | null>(null);
@@ -91,7 +102,9 @@ export function InvestorExplore() {
   const rest = useRemainingCatalogue(first);
   // Categories are filtered across the complete catalogue, so a match on a later page is never missed.
   const catalogue = first && rest.complete ? [...(first.items as Project[]), ...rest.items] : null;
-  const categories = catalogue ? nonEmptyCategories(catalogue) : (["All"] as Category[]);
+  // If the rest of the catalogue could not be read, every category stays available and says so with Retry,
+  // instead of the tabs silently disappearing.
+  const categories = catalogue ? nonEmptyCategories(catalogue) : rest.failed || rest.retrying ? [...CATEGORIES] : (["All"] as Category[]);
   const category: Category = categories.includes(chosen) ? chosen : "All";
   const filtering = category !== "All";
   const shown = filtering ? (catalogue ?? []).filter(project => project.category === category) : items;
@@ -100,6 +113,7 @@ export function InvestorExplore() {
     <div className="iv-explore-page">
       <div className="iv-tabs iv-categories" role="tablist" aria-label="Project category">{categories.map(name => <button key={name} role="tab" aria-selected={category === name} onClick={() => setCategory(name)}>{name}</button>)}</div>
       <DataState label="Loading projects…" loading={projects.isLoading} error={projects.error} onRetry={() => void projects.mutate()} />
+      {filtering && !catalogue ? <DataState label="Loading projects…" loading={rest.retrying} error={rest.failed ? CATALOGUE_UNAVAILABLE : undefined} onRetry={rest.retry} /> : null}
       {ready && shown.length === 0 ? <section className="iv-explore-empty"><h2>Discover your next investment</h2><p>Published projects will appear here when they’re ready.</p></section> : null}
       <div className="iv-products iv-explore-grid">{shown.map(project => <ProjectCard key={project.id} project={project} ownedQuantity={holdings.get(project.id)} />)}</div>
       {!filtering && projects.data && !projects.error && (cursor || projects.data.nextCursor) ? <div className="iv-explore-pagination"><div>{cursor ? <button className="iv-button" onClick={() => setCursor(null)}>First page</button> : null}{projects.data.nextCursor ? <button className="iv-button iv-primary" onClick={() => setCursor(projects.data!.nextCursor)}>Next projects →</button> : null}</div></div> : null}

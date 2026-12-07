@@ -31,7 +31,7 @@ const MESSAGES: Record<string, string> = {
   "Enter a valid email address": "Enter a valid email address and try again.",
   "Enter an email address to verify": "Enter your email address before requesting a confirmation email.",
   "Invalid or expired confirmation link": "This confirmation link is invalid or expired. Request a new email from Notifications.",
-  "One image is required, at most 3 MiB": "Choose one image no larger than 3 MiB and try again.",
+  "One image is required, at most 3 MiB": "Choose one image no larger than 3 MB and try again.",
   // Investment Portal purchase rules (backend src/portal.ts): show the real reason, in the app's words.
   "This project is coming soon.": "This project is coming soon. Purchases open when it launches.",
   "Complete identity verification (KYC) in reID before buying.": "Verify your identity in reID before buying. Open reID, finish verification, then try again.",
