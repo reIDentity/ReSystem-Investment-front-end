@@ -12,6 +12,25 @@ This matrix first shipped with a657387. The current continuation records actual 
 
 The user instructed “do not ever change UI.” Preserve the approved Figma hierarchy, spacing, typography, assets, controls and responsive layout, with the accepted blue/white branding. Bind real data into those slots; an unavailable value stays unavailable. A reference sample is never authority to invent money, identities, history or transaction success. The repository [AGENTS.md](../../AGENTS.md) records this constraint.
 
+## 7 December 2026 update — approved usability items Q1–Q24 and L2–L6
+
+Branch `feat/investor-ux-approved` applies the approved audit items (see `AGENTS.md`). The multichain screens changed as follows, using existing slots and styles. Source and fixture tests only; no browser or funded check is claimed.
+
+| Screen | Change |
+| --- | --- |
+| Header (every page) | Pill "Test network · BNB · Ethereum · TRON"; plain verification label in the account menu; "Account menu for {name}" and "Notifications, {n} unread" labels; focus moves into popovers; notification Retry; no Mark read toast; current phone tab scrolled into view; Buy shares on a project page goes to `#invest`; 44px phone tap areas. |
+| Home | KYC notice in the existing banner when verification is needed; subtitle "Your balance, shares and earnings at a glance"; fourth KPI Pending (to Activity); holdings section restored in the holding-card style; Get started steps in place of "No activity yet."; "More projects coming soon" shown here only. |
+| Explore | "{x}% sold", "{N} shares left", "{N} shares available at this price"; minimum purchase on the card; categories filtered across the whole catalogue, empty ones hidden; phone text ≥12px, one card per row below 480px. |
+| Project page and checkout | Buy disabled with the reason on the button (KYC, HNI, early access, Coming soon); "Verify in reID"; summary before "Send to reID"; fee-coin balance checked against the quote; minimum and price hold shown; guarded purchase dialog with Continue from the note; one sentence per end state; real multichain revenue in the existing slots (signed-in and public). |
+| Wallet | Quick actions panel restored; one combined error; "Held in your reID wallet" with the address behind Copy. |
+| Deposit | Test-network option names and hints; recommended fee-coin amount per network; warning in the intended amber 12px; "Received +X … Next: choose a project" after a deposit arrives; phone text ≥12px. |
+| Withdraw | Three numbered steps; resale marketplace line; "Send in reID" on each network card. |
+| My earnings | Claim summary with fee-coin check; "Nothing to claim yet" on a verified zero; stacked cards on phones. |
+| Activity | Helper line for pending and failed rows; "USDT spending approved (purchase step 1)" with a Limit; "View on block explorer ↗"; highlights the transaction opened from a notification. |
+| Support | Scrolls to the conversation on phones; chosen image shown with Remove; image-only replies; errors above the composer; plain statuses; FAQ answers link to pages. |
+| Notifications | Links labelled by destination; referral notices open Referrals; "Transaction and referral updates" preference label when referrals are on. |
+| Referrals | "Open reID to verify"; empty tables hidden until eligible; both option values shown as text; amounts in button labels; plain statuses and dates such as 21 Dec 2026; three rules under How you earn; rejected reason with Support link; Copy link / Share link / Copy code; stacked cards on phones. |
+
 ## Evidence labels and scope
 
 - **Source**: route/component behavior inspected in the current working tree. It does not establish deployed behavior.
