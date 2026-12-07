@@ -1,6 +1,6 @@
 "use client";
 import Image from "next/image";
-import { useActionFeedback, useFeedbackMessage } from "../ActionFeedback";
+import { useActionFeedback } from "../ActionFeedback";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -10,6 +10,16 @@ import { routeResources } from "@/lib/platform/read-ahead";
 import { api } from "@/lib/platform/client";
 import type { NotificationPage } from "@/lib/platform/api.generated";
 import type { HistoryCoverage } from "@/lib/platform/types";
+import { KYC_NOTICE, purchaseNotice } from "@/lib/platform/portal";
+/** One wording for the networks everywhere in the shell: they are test networks (Q1, Q15). */
+export const NETWORK_PILL = "Test network · BNB · Ethereum · TRON";
+/** Plain account-menu wording for the reID verification status (Q3). */
+export function verificationLabel(status: string | null | undefined, required: boolean) {
+  if (status === "approved") return "Verified";
+  if (status === "pending") return "Verification in progress";
+  if (status === "rejected") return "Verification declined – contact Support";
+  return required ? "Not verified – verify in reID to buy" : "Not verified";
+}
 export function Asset({ name, width, height = width, className = "", alt = "", responsive = false }: { name: string; width: number; height?: number; className?: string; alt?: string; responsive?: boolean }) {
   return <Image src={`/images/invest/${name}.svg`} width={width} height={height} alt={alt} className={className} style={responsive ? { height: "auto" } : undefined} />;
 }
@@ -24,7 +34,9 @@ export function InvestorShell({ title, subtitle, children, page = "" }: { title:
   const path = usePathname(); const router = useRouter(); const platform = usePlatform();
   const [account, setAccount] = useState(false); const [notifications, setNotifications] = useState(false);
   const updates = useResource<NotificationPage>("notifications", 60000);
-  const accountArea = useRef<HTMLDivElement>(null);
+  const accountArea = useRef<HTMLDivElement>(null); const popover = useRef<HTMLDivElement>(null); const strip = useRef<HTMLElement>(null);
+  // Move focus into a popover when it opens; Escape returns it to the button below.
+  useEffect(() => { if (account || notifications) popover.current?.querySelector<HTMLElement>("a[href],button:not(:disabled)")?.focus(); }, [account, notifications]);
   useEffect(() => {
     if (!account && !notifications) return;
     const dismissOutside = (event: PointerEvent) => { if (!accountArea.current?.contains(event.target as Node)) { setAccount(false); setNotifications(false); } };
@@ -47,16 +59,29 @@ export function InvestorShell({ title, subtitle, children, page = "" }: { title:
   const initials = platform.user.name.split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join("").toUpperCase();
   const nav = [["Home", "home"], ["Explore", "explore"], ["My earnings", "earnings"], ...(platform.portal ? [["Referrals", "referrals"]] : []), ["Wallet", "wallet"], ["Activity", "activity"], ["Support", "support"]];
   const active = path.includes("/products/") ? "explore" : ["deposit", "withdraw", "marketplace"].includes(page) ? "wallet" : page;
+  // Phones scroll the tab strip sideways: bring the current tab into view when a page opens (Q17).
+  useEffect(() => {
+    const nav = strip.current; if (!nav || nav.scrollWidth <= nav.clientWidth) return;
+    const current = nav.querySelector<HTMLElement>('a[aria-current="page"]'); if (!current) return;
+    const box = nav.getBoundingClientRect(); const tab = current.getBoundingClientRect();
+    if (tab.left >= box.left && tab.right <= box.right) return;
+    nav.scrollLeft += tab.left - box.left - (box.width - tab.width) / 2;
+  }, [active]);
+  const sessionUser = platform.session?.user as ({ kycRequired?: unknown } & NonNullable<NonNullable<typeof platform.session>["user"]>) | null | undefined;
+  const kycStatus = sessionUser?.kycStatus ?? platform.user.kycStatus;
+  const kycNeeded = purchaseNotice({ kycStatus, kycRequired: sessionUser?.kycRequired }, platform.portal) === "kyc";
+  const unread = updates.data?.items.filter(n => !n.readAt).length ?? 0;
   async function logout() { try { if (platform.live) { await api("auth/logout", { method: "POST" }); router.replace("/invest"); router.refresh(); } else { const form = document.createElement("form"); form.method = "post"; form.action = "/api/auth/reid/logout"; document.body.append(form); form.submit(); } } catch { platform.notify("Sign out could not be confirmed. Please retry."); } }
   return <div className={`investor-app iv-${page}`} onPointerOver={event => warmLink(event.target)} onFocusCapture={event => warmLink(event.target)}><div className="iv-frame">
-    <header className={platform.portal ? "iv-header iv-header-referrals" : "iv-header"}><Link href="/invest/home" aria-label="reSystem Investment dashboard"><InvestorLogo /></Link><nav aria-label="Investor navigation">{nav.map(([label, slug]) => <Link key={slug} href={`/invest/${slug}`} prefetch={true} aria-current={active === slug ? "page" : undefined}>{label}</Link>)}</nav><div className="iv-account-area" ref={accountArea}>
-      <button className="iv-notification" aria-label="Notifications" aria-expanded={notifications} onClick={() => { setNotifications(!notifications); setAccount(false); }}><Asset name="5bcd1" width={18} />{updates.data?.items.some(n => !n.readAt) ? <i /> : null}</button>
-      <button className="iv-account" aria-expanded={account} onClick={() => { setAccount(!account); setNotifications(false); }}><span className="iv-avatar">{initials}</span><span><strong>{platform.user.name}</strong><small><Asset name="4489b" width={12} />Connected with reID</small></span><Asset name="6b211" width={14} /></button>
-      {account ? <div className="iv-popover"><strong>{platform.user.name}</strong><p>BNB · Ethereum · TRON testnets · INFRA coming soon</p><p className="iv-connected-wallet">{platform.user.wallet}</p><p>Verification: {platform.user.kycStatus === "not_requested" ? "Not requested" : platform.user.kycStatus}</p><Link href="/invest/marketplace" onClick={() => setAccount(false)}>Resale marketplace</Link><button className="iv-button iv-primary iv-full" onClick={() => void logout()}>Sign out</button><Link href="/">Back to website</Link></div> : null}
-      {notifications ? <div className="iv-popover"><strong>Notifications</strong>{updates.error ? <p>Notifications are unavailable.</p> : !updates.data ? <p>{platform.live ? "Loading updates…" : "Platform service is not configured."}</p> : updates.data.items.length === 0 ? <p>No updates yet.</p> : updates.data.items.slice(0, 5).map(n => <div className="iv-notice-row" key={n.id}><Link href={notificationPath(n.href)} onClick={() => setNotifications(false)}>{n.title}</Link><small>{n.body}</small>{!n.readAt ? <button className="iv-text-link" onClick={async () => { try { await api(`notifications/${n.id}/read`, { method: "PATCH" }); platform.notify("Notification marked as read.", { kind: "success" }); await updates.mutate(api<NonNullable<typeof updates.data>>("notifications"), { revalidate: false, throwOnError: true }).catch(() => platform.notify("The notification was marked as read. Refresh to see its updated status.")); } catch { platform.notify("Could not mark the notification as read."); } }}>Mark read</button> : null}</div>)}<Link href="/invest/notifications" onClick={() => setNotifications(false)}>View all notifications →</Link></div> : null}
+    <header className={platform.portal ? "iv-header iv-header-referrals" : "iv-header"}><Link href="/invest/home" aria-label="reSystem Investment dashboard"><InvestorLogo /></Link><nav aria-label="Investor navigation" ref={strip}>{nav.map(([label, slug]) => <Link key={slug} href={`/invest/${slug}`} prefetch={true} aria-current={active === slug ? "page" : undefined}>{label}</Link>)}</nav><div className="iv-account-area" ref={accountArea}>
+      <button className="iv-notification" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} aria-expanded={notifications} onClick={() => { setNotifications(!notifications); setAccount(false); }}><Asset name="5bcd1" width={18} />{unread ? <i /> : null}</button>
+      <button className="iv-account" aria-label={`Account menu for ${platform.user.name}`} aria-expanded={account} onClick={() => { setAccount(!account); setNotifications(false); }}><span className="iv-avatar">{initials}</span><span><strong>{platform.user.name}</strong><small><Asset name="4489b" width={12} />Connected with reID</small></span><Asset name="6b211" width={14} /></button>
+      {account ? <div className="iv-popover" ref={popover}><strong>{platform.user.name}</strong><p>{NETWORK_PILL}</p><p className="iv-connected-wallet">{platform.user.wallet}</p><p>{verificationLabel(kycStatus, kycNeeded)}</p><Link href="/invest/marketplace" onClick={() => setAccount(false)}>Resale marketplace</Link><button className="iv-button iv-primary iv-full" onClick={() => void logout()}>Sign out</button><Link href="/">Back to website</Link></div> : null}
+      {notifications ? <div className="iv-popover" ref={popover}><strong>Notifications</strong>{updates.error ? <><p>We couldn’t load your notifications right now.</p><button className="iv-text-link" onClick={() => void updates.mutate()}>Retry</button></> : !updates.data ? <p>{platform.live ? "Loading notifications…" : "Notifications are unavailable right now."}</p> : updates.data.items.length === 0 ? <p>No updates yet.</p> : updates.data.items.slice(0, 5).map(n => <div className="iv-notice-row" key={n.id}><Link href={notificationPath(n.href)} onClick={() => setNotifications(false)}>{n.title}</Link><small>{n.body}</small>{!n.readAt ? <button className="iv-text-link" onClick={async () => { try { await api(`notifications/${n.id}/read`, { method: "PATCH" }); await updates.mutate(api<NonNullable<typeof updates.data>>("notifications"), { revalidate: false, throwOnError: true }).catch(() => platform.notify("The notification was marked as read. Refresh to see its updated status.")); } catch { platform.notify("Could not mark the notification as read."); } }}>Mark read</button> : null}</div>)}<Link href="/invest/notifications" onClick={() => setNotifications(false)}>View all notifications →</Link></div> : null}
     </div></header>
-    <div className="iv-page-heading"><div><h1>{title}</h1><p>{subtitle}</p></div><div className="iv-heading-actions"><span className="iv-network" title="Live on BNB Smart Chain, Ethereum and TRON testnets. INFRA is coming soon."><i />BNB · Ethereum · TRON</span><Link className="iv-button" href="/invest/deposit"><Asset name="4b50f" width={16} />Deposit</Link><Link className="iv-button iv-primary" href="/invest/explore"><Asset name="cf794" width={16} />Buy shares</Link></div></div>
-    {!platform.live ? <div className="iv-service-banner" role="status">Read-only reID connection. The platform backend is not configured. Financial data and actions are unavailable.</div> : null}
+    <div className="iv-page-heading"><div><h1>{title}</h1><p>{subtitle}</p></div><div className="iv-heading-actions"><span className="iv-network" title="Test networks: BNB Smart Chain testnet, Ethereum Sepolia and TRON Nile. Send test USDT only."><i />{NETWORK_PILL}</span><Link className="iv-button" href="/invest/deposit"><Asset name="4b50f" width={16} />Deposit</Link><Link className="iv-button iv-primary" href="/invest/explore"><Asset name="cf794" width={16} />Buy shares</Link></div></div>
+    {!platform.live ? <div className="iv-service-banner" role="status">Investing is temporarily unavailable. Contact Support if this continues.</div> : null}
+    {platform.live && page === "home" && kycNeeded ? <div className="iv-service-banner" role="status">{KYC_NOTICE} <a className="iv-text-link" href={platform.approvalOrigin} target="_blank" rel="noopener noreferrer">Verify in reID ↗</a></div> : null}
     <main className="iv-content">{children}</main>
   </div></div>;
 }
@@ -80,24 +105,31 @@ export function Modal({ title, children, onClose }: { title: string; children: R
   useEffect(() => { const dialog = ref.current; if (!dialog) return; dialog.showModal(); const release = registerDialog(dialog); return () => { release(); dialog.close(); }; }, [registerDialog]);
   return <dialog ref={ref} className="iv-modal" onCancel={onClose} aria-labelledby={id} onClick={e => { if (e.target === e.currentTarget) onClose(); }}><div className="iv-modal-heading"><h2 id={id}>{title}</h2><button onClick={onClose} aria-label="Close dialog">×</button></div>{children}</dialog>;
 }
-type DataStateProps = { loading?: boolean; error?: unknown; empty?: boolean; onRetry?: () => void; children?: ReactNode };
+type DataStateProps = { loading?: boolean; error?: unknown; empty?: boolean; onRetry?: () => void; children?: ReactNode; label?: string };
+/** Load failures read as plain words; a specific, known reason (and any Support reference) is kept (Q14). */
+function loadFailure(error: unknown, publicView: boolean) {
+  if (error instanceof Error && (error as { transient?: unknown }).transient !== true) return error.message;
+  const reference = error instanceof Error ? error.message.match(/ Support reference: [^ ]+\.$/)?.[0] ?? "" : "";
+  return (publicView ? "We couldn’t load this right now. Please try again." : "We couldn’t load this right now. Your money stays in your reID wallet.") + reference;
+}
+/** Errors show once, on the page, never also as a toast. Only an expired session offers to reconnect. */
 export function DataState({ publicView = false, ...props }: DataStateProps & { publicView?: boolean }) {
   return publicView ? <PublicDataState {...props} /> : <PrivateDataState {...props} />;
 }
-function PublicDataState({ loading, error, empty, onRetry, children }: DataStateProps) {
-  useFeedbackMessage(error ? error instanceof Error ? error.message : "Project information is temporarily unavailable." : "");
-  if (error) return <div className="iv-form-error"><p>{error instanceof Error ? error.message : "Project information is temporarily unavailable."}</p>{onRetry && <button className="iv-button iv-small" onClick={onRetry}>Retry</button>}</div>;
-  if (loading) return <div className="iv-loading-state" role="status"><span className="iv-skeleton" />Loading verified data…</div>;
+function PublicDataState({ loading, error, empty, onRetry, children, label }: DataStateProps) {
+  if (error) return <div className="iv-form-error" role="alert"><p>{loadFailure(error, true)}</p>{onRetry && <button className="iv-button iv-small" onClick={onRetry}>Retry</button>}</div>;
+  if (loading) return <div className="iv-loading-state" role="status"><span className="iv-skeleton" />{label || "Loading…"}</div>;
   if (empty) return <p className="iv-empty">{children || "No records yet."}</p>;
   return null;
 }
-function PrivateDataState({ loading, error, empty, onRetry, children }: DataStateProps) {
+function PrivateDataState({ loading, error, empty, onRetry, children, label }: DataStateProps) {
   const { live } = usePlatform();
-  const { available: feedbackAvailable } = useActionFeedback();
-  useFeedbackMessage(live && error ? error instanceof Error ? error.message : "Data is temporarily unavailable." : "");
-  if (!live) return <p className="iv-empty">Connect the platform service to load verified financial data.</p>;
-  if (error) return <div className="iv-form-error" role={feedbackAvailable ? undefined : "alert"}><p>{error instanceof Error ? error.message : "Data is temporarily unavailable."}</p><div className="iv-action-row">{onRetry ? <button className="iv-button iv-small" onClick={onRetry}>Retry</button> : null}<Link href="/api/auth/reid/start">Reconnect with reID</Link></div></div>;
-  if (loading) return <div className="iv-loading-state" role="status"><span className="iv-skeleton" />Loading verified data…</div>;
+  if (!live) return <p className="iv-empty">This information is unavailable right now.</p>;
+  if (error) {
+    const expired = (error as { status?: unknown }).status === 401;
+    return <div className="iv-form-error" role="alert"><p>{loadFailure(error, false)}</p>{onRetry || expired ? <div className="iv-action-row">{onRetry ? <button className="iv-button iv-small" onClick={onRetry}>Retry</button> : null}{expired ? <Link href="/api/auth/reid/start">Reconnect with reID</Link> : null}</div> : null}</div>;
+  }
+  if (loading) return <div className="iv-loading-state" role="status"><span className="iv-skeleton" />{label || "Loading…"}</div>;
   if (empty) return <p className="iv-empty">{children || "No records yet."}</p>;
   return null;
 }
