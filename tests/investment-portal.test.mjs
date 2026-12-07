@@ -273,54 +273,187 @@ test('KYC and HNI notices appear in the existing notice slot, with the support l
 });
 
 // ---------- Referral page ----------
-const commission = (id, extra) => ({ id, orderId: `o-${id}`, projectId: 'p1', projectTitle: 'Portal Project', level: 1, baseUsdtMicros: '100000000', unitPriceUsdtMicros: '25000000', sharesRateBps: 3000, cashRateBps: 1500, sharesValueUsdtMicros: '30000000', cashUsdtMicros: '15000000', choice: null, amountUsdtMicros: null, shareUnits: null, payoutChainId: null, status: 'PENDING_CHOICE', payableAfter: '2026-12-19T00:00:00Z', chosenAt: null, paidAt: null, cancelledAt: null, cashClaimStatus: null, createdAt: '2026-12-05T00:00:00Z', ...extra });
-function referrals(summary, items, api) {
+const DAY = 86400000;
+// Midday UTC keeps the investor's local date the same in every time zone from UTC-11 to UTC+11.
+const at = (offsetDays) => new Date(Math.floor(Date.now() / DAY) * DAY + offsetDays * DAY + DAY / 2).toISOString();
+const commission = (id, extra) => ({ id, orderId: `o-${id}`, projectId: 'p1', projectTitle: 'Portal Project', level: 1, baseUsdtMicros: '100000000', unitPriceUsdtMicros: '25000000', sharesRateBps: 3000, cashRateBps: 1500, sharesValueUsdtMicros: '30000000', cashUsdtMicros: '15000000', choice: null, amountUsdtMicros: null, shareUnits: null, payoutChainId: null, status: 'PENDING_CHOICE', payableAfter: '2026-12-19T12:00:00Z', chosenAt: null, paidAt: null, cancelledAt: null, cashClaimStatus: null, createdAt: '2026-12-05T12:00:00Z', ...extra });
+const eligibleSummary = { referralCode: 'ABCD2345', referralLink: 'https://invest.example/?ref=ABCD2345', eligible: true, direct: [], tier2: [] };
+const notEligibleSummary = { referralCode: null, referralLink: null, eligible: false, direct: [], tier2: [] };
+function referrals(summary, items, api, { ledger, summaryResource, uiOverrides = {} } = {}) {
   const calls = [];
-  const resources = { referral: summary, 'referral/commissions': { items, nextCursor: null } };
+  const notices = [];
+  const resources = { referral: summaryResource ?? resource(summary), 'referral/commissions': ledger ?? resource({ items, nextCursor: null }) };
   const mod = clientRenderer({
-    './PlatformProvider': { useResource: path => resource(resources[path]) },
-    '../ActionFeedback': { useActionFeedback: () => ({ notify() {} }) },
-    './InvestorUI': ui,
+    './PlatformProvider': { useResource: path => resources[path], usePlatform: () => ({ approvalOrigin: 'https://reid.example.invalid' }) },
+    '../ActionFeedback': { useActionFeedback: () => ({ notify(message, options) { notices.push([message, options?.kind]); } }) },
+    './InvestorUI': { ...ui, Panel: ({ title, children }) => React.createElement('section', null, title ? React.createElement('h2', null, title) : null, children), ...uiOverrides },
     '@/lib/platform/client': { api: async (path, options) => { calls.push([path, options]); return api(path, options); } },
   }).load('src/components/invest/Referrals.tsx');
-  return { view: render(React.createElement(mod.InvestorReferrals)), calls, mod };
+  return { view: render(React.createElement(mod.InvestorReferrals)), calls, mod, notices };
 }
 
-test('the referral page explains verification when the investor is not eligible yet', () => {
-  const { view, mod } = referrals({ referralCode: null, referralLink: null, eligible: false, direct: [], tier2: [] }, [], async () => ({}));
+test('before verification the referral page links to reID and hides the empty tables', () => {
+  const { view, mod } = referrals(notEligibleSummary, [], async () => ({}));
   assert.ok(view.getByText('Your referral link appears once your identity is verified in reID.'));
+  const verify = view.getByRole('link', { name: 'Open reID to verify ↗' });
+  assert.equal(verify.getAttribute('href'), 'https://reid.example.invalid');
+  assert.equal(verify.getAttribute('target'), '_blank');
   assert.equal(view.queryByRole('button', { name: 'Copy link' }), null);
-  assert.ok(view.getByText(mod.REFERRAL_RATES));
+  for (const title of ['Direct referrals', 'Second tier', 'Commissions']) assert.equal(view.queryByText(title), null, title);
+  assert.equal(view.queryByText('No commissions yet.'), null);
+  assert.equal(view.queryByRole('table'), null);
+  // The rules are three short lines under "How you earn".
+  assert.ok(view.getByText('HOW YOU EARN'));
+  assert.deepEqual([...view.container.querySelectorAll('ul.iv-mcw-rules > li')].map(li => li.textContent), [...mod.REFERRAL_RULES]);
+  assert.equal(mod.REFERRAL_RULES.length, 3);
+  assert.match(mod.REFERRAL_RULES[2], /paid by the reSystem team after the 14-day hold; you'll be notified/);
+});
+
+test('an unverified investor who already has commissions still sees them', () => {
+  const { view } = referrals({ ...notEligibleSummary, direct: [{ name: 'Al***e', joinedAt: null, referredValueUsdtMicros: '0' }] }, [commission('c1', { status: 'PAID', choice: 'CASH', amountUsdtMicros: '15000000', paidAt: '2026-12-21T12:00:00Z' })], async () => ({}));
+  assert.ok(view.getByText('Direct referrals'));
+  assert.equal(view.queryByText('Second tier'), null);
+  assert.ok(view.getByText('Commissions'));
+  assert.ok(view.getByText('Paid on 21 Dec 2026'));
 });
 
 test('the referral page shows code, link, the masked two-level tree and a locked one-time choice', async () => {
-  const summary = { referralCode: 'ABCD2345', referralLink: 'https://invest.example/?ref=ABCD2345', eligible: true, direct: [{ name: 'Al***e', joinedAt: '2026-12-01T00:00:00Z', referredValueUsdtMicros: '100000000' }], tier2: [{ name: 'Bo***b', joinedAt: null, referredValueUsdtMicros: '0' }] };
+  const summary = { ...eligibleSummary, direct: [{ name: 'Al***e', joinedAt: '2026-12-01T12:00:00Z', referredValueUsdtMicros: '100000000' }], tier2: [{ name: 'Bo***b', joinedAt: null, referredValueUsdtMicros: '0' }] };
   const rows = [commission('c1'), commission('c2', { status: 'APPROVED', choice: 'SHARES', amountUsdtMicros: '30000000', shareUnits: '120', level: 2 })];
   const { view, calls } = referrals(summary, rows, async () => commission('c1', { status: 'APPROVED', choice: 'CASH', amountUsdtMicros: '15000000', payoutChainId: 97, cashClaimStatus: 'PENDING' }));
   assert.ok(view.getByText('ABCD2345'));
   assert.ok(view.getByText('https://invest.example/?ref=ABCD2345'));
   assert.equal(view.getByRole('button', { name: 'Copy code' }).dataset.copy, 'ABCD2345');
-  assert.equal(view.getByRole('button', { name: 'Copy link' }).dataset.copy, 'https://invest.example/?ref=ABCD2345');
   assert.ok(view.getByText('Al***e'));
+  assert.ok(view.getByText('1 Dec 2026'));
   assert.ok(view.getByText('Bo***b'));
+  assert.equal(view.queryByRole('link', { name: /Open reID to verify/ }), null);
   assert.ok(view.getByText(/30% of their purchase in shares or 15% in cash/));
   assert.ok(view.getByText('1.2 shares'));
-  assert.equal(view.getAllByRole('button', { name: 'Take shares' }).length, 1);
-  fireEvent.click(view.getByRole('button', { name: 'Take cash' }));
+  // Both values are shown as text before choosing, and the buttons carry the amount and the row they act on.
+  assert.ok(view.getByText('Shares: 30 USDT worth (30%)'));
+  assert.ok(view.getByText('Cash: 15 USDT (15%)'));
+  const take = view.getByRole('button', { name: 'Take 15 USDT cash for Portal Project commission of 5 Dec 2026' });
+  assert.equal(take.textContent, 'Take 15 USDT cash');
+  assert.equal(take.getAttribute('title'), null);
+  assert.equal(view.getAllByRole('button', { name: 'Take 30 USDT in shares for Portal Project commission of 5 Dec 2026' }).length, 1);
+  assert.equal(view.getByRole('button', { name: /Take 30 USDT in shares/ }).textContent, 'Take 30 USDT in shares');
+  fireEvent.click(take);
   const dialog = view.getByRole('dialog', { name: 'Take cash' });
   assert.match(dialog.textContent, /15 USDT in cash \(15%\).*final/);
+  assert.match(dialog.textContent, /paid by the reSystem team after the 14-day hold; you'll be notified/);
   assert.equal(calls.length, 0);
   fireEvent.click(dialog.querySelector('.iv-primary'));
   await waitFor(() => assert.ok(view.getByText('15 USDT in cash')));
   assert.deepEqual(plain(calls), [['referral/commissions/c1/choice', { method: 'POST', body: { choice: 'CASH' } }]]);
-  assert.equal(view.queryByRole('button', { name: 'Take cash' }), null);
+  assert.equal(view.queryByRole('button', { name: /Take .* cash/ }), null);
   assert.equal(view.queryByRole('dialog'), null);
 });
 
+test('the shares dialog does not mention how cash is paid', () => {
+  const { view } = referrals(eligibleSummary, [commission('c1')], async () => ({}));
+  fireEvent.click(view.getByRole('button', { name: /^Take 30 USDT in shares for / }));
+  const dialog = view.getByRole('dialog', { name: 'Take shares' });
+  assert.match(dialog.textContent, /30 USDT in shares \(30%\)/);
+  assert.doesNotMatch(dialog.textContent, /reSystem team/);
+});
+
+test('commission statuses are plain and dates read like "21 Dec 2026"', () => {
+  const rows = [
+    commission('pending', { payableAfter: '2026-12-21T12:00:00Z' }),
+    commission('held', { status: 'APPROVED', choice: 'SHARES', amountUsdtMicros: '30000000', shareUnits: '120', payableAfter: at(10) }),
+    commission('due', { status: 'APPROVED', choice: 'SHARES', amountUsdtMicros: '30000000', shareUnits: '120', payableAfter: at(-1) }),
+    commission('sent', { status: 'APPROVED', choice: 'CASH', amountUsdtMicros: '15000000', cashClaimStatus: 'PROCESSED', payableAfter: at(10) }),
+    commission('paid', { status: 'PAID', choice: 'CASH', amountUsdtMicros: '15000000', cashClaimStatus: 'COMPLETED', paidAt: '2027-01-03T12:00:00Z' }),
+    commission('gone', { status: 'CANCELLED' }),
+  ];
+  const { view, mod } = referrals(eligibleSummary, rows, async () => ({}));
+  const statusOf = id => view.container.querySelectorAll('td[data-cell="status"]')[rows.findIndex(row => row.id === id)].textContent;
+  assert.equal(statusOf('pending'), 'Choose nowPaid from 21 Dec 2026');
+  assert.equal(statusOf('held'), `Waiting for hold to endPaid from ${mod.referralDate(at(10))}`);
+  assert.equal(statusOf('due'), 'Being paid');
+  assert.equal(statusOf('sent'), 'Being paid');
+  assert.equal(statusOf('paid'), 'Paid on 3 Jan 2027');
+  assert.equal(statusOf('gone'), 'Cancelled');
+  for (const old of [/Payable after/, /Cash payment sent/, /Cash paid/, /Choose shares or cash$/, /\d+\/\d+\/\d{4}/]) assert.doesNotMatch(view.container.textContent, old);
+  assert.equal(mod.referralDate('2026-03-04T12:00:00Z'), '4 Mar 2026');
+  assert.equal(mod.referralDate(null), '—');
+  assert.equal(mod.referralDate('not a date'), '—');
+});
+
+test('a rejected cash payment shows the backend reason with a Support link, and nothing extra without one', () => {
+  const rejected = { status: 'APPROVED', choice: 'CASH', amountUsdtMicros: '15000000', cashClaimStatus: 'REJECTED' };
+  const { view, mod } = referrals(eligibleSummary, [commission('r1', { ...rejected, cashClaimRejectionReason: '  Bank details could not be confirmed  ' }), commission('r2', rejected)], async () => ({}));
+  const [withReason, withoutReason] = view.container.querySelectorAll('td[data-cell="status"]');
+  assert.equal(withReason.textContent, 'Cash payment rejectedReason: Bank details could not be confirmed · Contact Support');
+  assert.equal(withReason.querySelector('a').getAttribute('href'), '/invest/support');
+  assert.equal(withoutReason.textContent, 'Cash payment rejected');
+  assert.equal(withoutReason.querySelector('a'), null);
+  assert.equal(mod.rejectionReason(commission('x', { ...rejected, cashClaimRejectionReason: '   ' })), null);
+  assert.equal(mod.rejectionReason(commission('x', { status: 'CANCELLED', cashClaimStatus: 'REJECTED', cashClaimRejectionReason: 'Order refunded' })), 'Order refunded');
+  assert.equal(mod.rejectionReason(commission('x', { status: 'APPROVED', cashClaimStatus: 'PENDING', cashClaimRejectionReason: 'stale' })), null);
+});
+
+test('the link card makes Copy link the main action and shares through the phone share sheet', async () => {
+  const shared = [];
+  const clipboard = [];
+  Object.defineProperty(window.navigator, 'clipboard', { value: { writeText: async value => { clipboard.push(value); } }, configurable: true });
+  Object.defineProperty(window.navigator, 'share', { value: async data => { shared.push(data); }, configurable: true });
+  try {
+    const { view, notices } = referrals(eligibleSummary, [], async () => ({}));
+    const buttons = [...view.container.querySelector('.iv-action-row').querySelectorAll('button')];
+    assert.deepEqual(buttons.map(b => b.textContent), ['Copy link', 'Share link', 'Copy code']);
+    assert.match(buttons[0].className, /iv-primary/);
+    assert.doesNotMatch(buttons[1].className, /iv-primary/);
+    fireEvent.click(view.getByRole('button', { name: 'Share link' }));
+    await waitFor(() => assert.equal(shared.length, 1));
+    assert.equal(shared[0].url, 'https://invest.example/?ref=ABCD2345');
+    assert.equal(clipboard.length, 0);
+    fireEvent.click(view.getByRole('button', { name: 'Copy link' }));
+    await waitFor(() => assert.deepEqual(clipboard, ['https://invest.example/?ref=ABCD2345']));
+    assert.ok(view.getByRole('button', { name: 'Copied ✓' }));
+    assert.deepEqual(notices, [['Referral link copied to clipboard.', 'success']]);
+  } finally {
+    delete window.navigator.share;
+    delete window.navigator.clipboard;
+  }
+});
+
+test('Share link copies the link where there is no share sheet, and a cancelled share does nothing', async () => {
+  const clipboard = [];
+  Object.defineProperty(window.navigator, 'clipboard', { value: { writeText: async value => { clipboard.push(value); } }, configurable: true });
+  try {
+    const { view, notices } = referrals(eligibleSummary, [], async () => ({}));
+    fireEvent.click(view.getByRole('button', { name: 'Share link' }));
+    await waitFor(() => assert.deepEqual(clipboard, ['https://invest.example/?ref=ABCD2345']));
+    assert.deepEqual(notices, [['Referral link copied to clipboard.', 'success']]);
+    cleanup();
+    Object.defineProperty(window.navigator, 'share', { value: async () => { throw Object.assign(new Error('cancelled'), { name: 'AbortError' }); }, configurable: true });
+    const again = referrals(eligibleSummary, [], async () => ({}));
+    fireEvent.click(again.view.getByRole('button', { name: 'Share link' }));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(clipboard.length, 1);
+    assert.deepEqual(again.notices, []);
+  } finally {
+    delete window.navigator.share;
+    delete window.navigator.clipboard;
+  }
+});
+
+test('when both referral requests fail there is one error, and its Retry reloads both', () => {
+  const retried = [];
+  const failed = name => ({ data: undefined, error: new Error('We could not load this right now.'), isLoading: false, mutate: async () => { retried.push(name); } });
+  const DataState = ({ error, onRetry }) => (error ? React.createElement('div', { role: 'alert' }, error.message, React.createElement('button', { type: 'button', onClick: onRetry }, 'Retry')) : null);
+  const { view } = referrals(null, [], async () => ({}), { summaryResource: failed('summary'), ledger: failed('ledger'), uiOverrides: { DataState } });
+  assert.equal(view.getAllByRole('alert').length, 1);
+  assert.equal(view.queryByText('Commissions'), null);
+  fireEvent.click(view.getByRole('button', { name: 'Retry' }));
+  assert.deepEqual(retried, ['summary', 'ledger']);
+});
+
 test('a refused choice stays open with the backend message and can be retried', async () => {
-  const summary = { referralCode: 'ABCD2345', referralLink: 'https://invest.example/?ref=ABCD2345', eligible: true, direct: [], tier2: [] };
-  const { view, calls } = referrals(summary, [commission('c1')], async () => { throw new Error('This commission choice is already saved'); });
-  fireEvent.click(view.getByRole('button', { name: 'Take shares' }));
+  const { view, calls } = referrals(eligibleSummary, [commission('c1')], async () => { throw new Error('This commission choice is already saved'); });
+  fireEvent.click(view.getByRole('button', { name: /^Take 30 USDT in shares for / }));
   fireEvent.click(view.getByRole('dialog', { name: 'Take shares' }).querySelector('.iv-primary'));
   await waitFor(() => assert.ok(view.getByText('This commission choice is already saved')));
   assert.equal(calls.length, 1);
