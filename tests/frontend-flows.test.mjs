@@ -312,11 +312,12 @@ test('Explore filters by the admin category and tags owned projects from the mul
   fireEvent.click(view.getByRole('tab', { name: 'Identity' }));
   assert.equal(view.queryByText('INFRA Global'), null);
   assert.ok(view.getByText('reID'));
-  fireEvent.click(view.getByRole('tab', { name: 'Services' }));
-  assert.ok(view.getByText('Nothing in this category yet'));
+  // Categories without a project in the complete catalogue are hidden instead of showing an empty page.
+  assert.deepEqual(view.getAllByRole('tab').map(tab => tab.textContent), ['All', 'Finance', 'Identity']);
+  assert.equal(view.queryByRole('tab', { name: 'Services' }), null);
 });
 
-test('buying with USDT adds the one-time allowance step by itself and goes straight to reID approval', async () => {
+test('buying with USDT shows a summary first, then adds the one-time allowance step by itself and goes to reID approval', async () => {
   class PlatformError extends Error { constructor(message, status, code) { super(message); this.status = status; this.code = code; } }
   const calls = [];
   const { MultichainReview } = clientRenderer({
