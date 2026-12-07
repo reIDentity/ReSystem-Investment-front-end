@@ -198,6 +198,8 @@ function checkout({ project = {}, phase = {}, kycStatus = 'approved', api, porta
   return { view: render(React.createElement(MultichainProduct, { id: 'p1' })), calls };
 }
 const buyButton = view => view.getByRole('button', { name: /^Buy / });
+// Buy opens the review summary; nothing reaches reID until "Send to reID".
+const sendToReid = view => fireEvent.click(view.getByRole('button', { name: 'Send to reID' }));
 
 test('checkout starts at the project minimum and disables smaller presets and decrements', () => {
   const { view } = checkout();
@@ -228,6 +230,8 @@ test('the referral link code is shown read-only, sent with BUY, and backend refu
   assert.ok(view.getByText(/ABC123/));
   assert.equal(view.queryByLabelText('Referral code'), null);
   fireEvent.click(buyButton(view));
+  assert.equal(calls.length, 0);
+  sendToReid(view);
   await waitFor(() => assert.ok(view.getByText('This referral code was not found.')));
   assert.equal(calls[0][0], 'multichain/transactions');
   assert.deepEqual(plain(calls[0][1]), { type: 'BUY', projectId: 'p1', chainId: 97, asset: 'USDT', quantity: '4', amountAtomic: '100000000', referralCode: 'ABC123' });
@@ -248,6 +252,7 @@ test('Change reveals one input; an invalid code blocks buying and an empty one b
   assert.equal(buyButton(view).disabled, false);
   fireEvent.change(input, { target: { value: '' } });
   fireEvent.click(buyButton(view));
+  sendToReid(view);
   await waitFor(() => assert.equal(calls.length > 0, true));
   assert.equal('referralCode' in calls[0][1], false);
 });
@@ -451,6 +456,7 @@ test('with the flag off and today\'s backend, checkout is unchanged: no referral
   assert.ok(view.getByText(/You'll approve the payment in your reID app/));
   assert.deepEqual([...view.container.querySelectorAll('.iv-order-summary dt')].map(node => node.textContent), ['Shares', 'Price per share']);
   fireEvent.click(buyButton(view));
+  sendToReid(view);
   await waitFor(() => assert.equal(calls.length > 0, true));
   assert.deepEqual(plain(calls[0][1]), { type: 'BUY', projectId: 'p1', chainId: 97, asset: 'USDT', quantity: '1', amountAtomic: '25000000' });
 });
