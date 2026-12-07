@@ -248,17 +248,18 @@ const multichainPortfolio = { wallet, tronWallet: 'TSyntheticTron', items: [{ pr
   { chainId: 3448148188, network: 'tron-nile', contract: 'Tc', shares: '1', claimableAtomic: '0', claimedAtomic: '250000', usdtDecimals: 6 },
 ] }] };
 
-test('multichain wallet shows the reID USDT total, each network, unavailable networks and INFRA as coming soon', () => {
+test('multichain wallet shows the reID USDT total, each network and unavailable networks, with addresses behind Copy', () => {
   const { mod } = multichainFixture({ 'multichain/wallet': multichainWallet, 'multichain/portfolio': multichainPortfolio });
   const view = render(React.createElement(mod.MultichainWallet));
   assert.ok(view.getByText('5.5 USDT'));
   assert.ok(view.getByText(/may be incomplete/));
   assert.ok(view.getByText('2 USDT'));
   assert.ok(view.getByText('3.5 USDT'));
-  assert.ok(view.getByText('TSyntheticTron'));
+  assert.equal(view.queryByText('TSyntheticTron'), null);
+  assert.equal(view.getAllByText('Held in your reID wallet').length, 3);
   assert.equal(view.getAllByText('Unavailable').length, 1);
   assert.ok(view.getByText(/reID could not read this network/));
-  assert.ok(view.getByText(/INFRA wallet balances will appear here/));
+  assert.equal(view.queryByText(/INFRA wallet balances/), null);
   assert.equal(view.container.querySelectorAll('tbody tr').length, 2);
   assert.ok(view.getAllByRole('link', { name: 'Deposit' }).some(link => link.getAttribute('href') === '/invest/deposit?network=tron-nile'));
 });
@@ -273,19 +274,19 @@ test('multichain earnings total claimable and claimed USDT and claim only networ
   assert.equal(buttons[1].disabled, true);
   fireEvent.click(buttons[0]);
   assert.equal(JSON.stringify(claims.at(-1).command), JSON.stringify({ type: 'CLAIM', projectId: 'p1', chainId: 97 }));
-  assert.equal(claims.at(-1).network, 'BNB Smart Chain Testnet');
+  assert.equal(claims.at(-1).network, 'BNB Smart Chain');
 });
 
-test('add money asks what and which network, then shows that network address with a plain warning', () => {
+test('Deposit asks what and which test network, then shows that network address with a plain warning', () => {
   const { mod } = multichainFixture({ 'multichain/wallet': multichainWallet }, { search: 'network=tron-nile' });
   const view = render(React.createElement(mod.MultichainDeposit));
   assert.equal(view.getByRole('radio', { name: /^TRON/ }).checked, true);
   assert.equal(view.getByRole('radio', { name: /^USDT/ }).checked, true);
   assert.ok(view.getAllByText('TSyntheticTron').length);
-  assert.ok(view.getByText(/USDT \(TRC-20\) · Lowest fees/));
+  assert.ok(view.getByText(/USDT \(TRC-20\) · Test network: send test USDT only/));
   assert.ok(view.getByText(/Money sent on another network can be lost/));
   fireEvent.click(view.getByRole('radio', { name: /^Ethereum/ }));
-  assert.ok(view.getByText(/USDT \(ERC-20\) · Highest fees/));
+  assert.ok(view.getByText(/USDT \(ERC-20\) · Test network: send test USDT only/));
   fireEvent.click(view.getByRole('radio', { name: /^Fee coin/ }));
   assert.equal(view.getByRole('radio', { name: /^Fee coin/ }).checked, true);
 });

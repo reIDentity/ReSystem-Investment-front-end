@@ -2,13 +2,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import useSWRInfinite from "swr/infinite";
 import type { MultichainActivityResponse, MultichainPortfolioResponse, MultichainWalletResponse } from "@/lib/platform/api.generated";
 import { api } from "@/lib/platform/client";
 import { units } from "@/lib/platform/money";
 import { formatShares, totalShares, unitsPerBlockOf } from "@/lib/platform/portal";
-import { CopyButton, DataState, InvestorShell, Panel, Tag } from "./InvestorUI";
+import { CopyButton, DataState, Initials, InvestorShell, Panel, Tag } from "./InvestorUI";
 import { MultichainReview, type Command } from "./MultichainProduct";
 import { usePlatform, useResource } from "./PlatformProvider";
 import "./MultichainWallet.css";
@@ -17,33 +17,51 @@ type Network = MultichainWalletResponse["networks"][number];
 type Activity = MultichainActivityResponse["items"][number];
 type Holding = MultichainPortfolioResponse["items"][number];
 
+// One short name per network on every screen; `deposit` names the test network where money is sent.
 const NETWORKS = [
-  { key: "bsc-testnet", name: "BNB Smart Chain Testnet", short: "BNB Smart Chain", usdt: "USDT (BEP-20)" },
-  { key: "sepolia", name: "Ethereum Sepolia", short: "Ethereum", usdt: "USDT (ERC-20)" },
-  { key: "tron-nile", name: "TRON Nile", short: "TRON", usdt: "USDT (TRC-20)" },
+  { key: "bsc-testnet", short: "BNB Smart Chain", deposit: "BNB Smart Chain testnet", coin: "BNB", usdt: "USDT (BEP-20)" },
+  { key: "sepolia", short: "Ethereum", deposit: "Ethereum Sepolia (testnet)", coin: "ETH", usdt: "USDT (ERC-20)" },
+  { key: "tron-nile", short: "TRON", deposit: "TRON Nile (testnet)", coin: "TRX", usdt: "USDT (TRC-20)" },
 ] as const;
+// Configured guidance, not a live quote: roughly how much fee coin covers a few USDT
+// purchases (allowance plus purchase) on each test network. Revisit if fees change.
+const FEE_COIN_GUIDE: Record<string, { amount: string; purchases: number }> = {
+  "tron-nile": { amount: "100", purchases: 3 },
+  "bsc-testnet": { amount: "0.01", purchases: 10 },
+  sepolia: { amount: "0.05", purchases: 5 },
+};
 const TYPES: Record<string, string> = {
   BUY: "Bought shares",
-  APPROVE_USDT: "Allowed USDT",
-  CLAIM: "Claimed revenue",
+  APPROVE_USDT: "USDT spending approved (purchase step 1)",
+  CLAIM: "Claimed earnings",
   TRANSFER_IN: "Shares received",
   TRANSFER_OUT: "Shares sent",
 };
 const STATUS_TONE: Record<string, string> = { confirmed: "green", pending: "blue", failed: "amber" };
 const atomic = (value: string | null | undefined): value is string => typeof value === "string" && /^[0-9]+$/.test(value);
-const networkName = (key: string) => NETWORKS.find((n) => n.key === key)?.name ?? key;
+const networkName = (key: string) => NETWORKS.find((n) => n.key === key)?.short ?? key;
 const amount = (value: string | null | undefined, decimals: number, symbol: string) => (atomic(value) ? `${units(value, decimals, Math.min(decimals, 6))} ${symbol}` : "—");
 const usdtSix = (value: string | null | undefined, decimals: number) => {
   if (!atomic(value)) return null;
   return decimals >= 6 ? BigInt(value) / 10n ** BigInt(decimals - 6) : BigInt(value) * 10n ** BigInt(6 - decimals);
 };
+const claimableOf = (holding: Holding) => holding.chains.reduce((sum, c) => sum + (usdtSix(c.claimableAtomic, c.usdtDecimals) ?? 0n), 0n);
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
-function ComingSoonRow({ what }: { what: string }) {
+function Loading({ children }: { children: ReactNode }) {
+  return (
+    <div className="iv-loading-state" role="status">
+      <span className="iv-skeleton" />
+      {children}
+    </div>
+  );
+}
+
+function MoreProjectsSoon() {
   return (
     <div className="iv-mcw-soon">
-      <strong>INFRA</strong>
-      <span>{what}</span>
-      <Tag tone="neutral">Coming soon</Tag>
+      <strong>More projects coming soon</strong>
+      <span>INFRA projects will appear here when INFRA launches.</span>
     </div>
   );
 }
@@ -75,12 +93,12 @@ function useWallet() {
   return useResource<MultichainWalletResponse>("multichain/wallet", 30000);
 }
 
-function NetworkCard({ network }: { network: Network }) {
+function NetworkCard({ network, sendIn }: { network: Network; sendIn?: string }) {
   const meta = NETWORKS.find((n) => n.key === network.network);
   return (
     <article className="iv-mcw-network">
       <header>
-        <h3>{network.name}</h3>
+        <h3>{meta?.short ?? network.name}</h3>
         {network.status === "ok" ? <Tag tone="green">Live</Tag> : <Tag tone="amber">Unavailable</Tag>}
       </header>
       <dl>
@@ -93,18 +111,36 @@ function NetworkCard({ network }: { network: Network }) {
           <dd>{amount(network.native.balanceAtomic, network.native.decimals, network.native.symbol)}</dd>
         </div>
       </dl>
-      <p className="iv-mcw-address mono">{network.address}</p>
+      <p className="iv-muted">Held in your reID wallet</p>
       <div className="iv-action-row">
         <CopyButton value={network.address} />
         <a className="iv-button iv-small" href={network.explorerUrl} target="_blank" rel="noopener noreferrer">
           Explorer ↗
         </a>
-        <Link className="iv-button iv-small iv-primary" href={`/invest/deposit?network=${network.network}`}>
-          Deposit
-        </Link>
+        {sendIn ? (
+          <a className="iv-button iv-small iv-primary" href={sendIn} target="_blank" rel="noopener noreferrer">
+            Send in reID ↗
+          </a>
+        ) : (
+          <Link className="iv-button iv-small iv-primary" href={`/invest/deposit?network=${network.network}`}>
+            Deposit
+          </Link>
+        )}
       </div>
       {network.status !== "ok" ? <p className="iv-muted">reID could not read this network right now. {meta ? `Your ${meta.short} balance` : "This balance"} is not included in the total.</p> : null}
     </article>
+  );
+}
+
+function QuickActions({ claimable }: { claimable: bigint | undefined }) {
+  return (
+    <Panel title="Quick actions" className="iv-quick-actions">
+      <Link href="/invest/deposit"><Initials name="↓" />Deposit funds</Link>
+      <Link href="/invest/explore"><Initials name="+" />Buy shares</Link>
+      <Link href="/invest/earnings"><Initials name="$" tone="dark" />{claimable ? `Claim ${units(claimable.toString(), 6)} USDT` : "Claim earnings"}</Link>
+      <Link href="/invest/withdraw"><Initials name="↑" tone="neutral" />Withdraw</Link>
+      <Link href="/invest/marketplace"><Initials name="⇄" tone="neutral" />Sell shares <Tag tone="neutral">Coming soon</Tag></Link>
+    </Panel>
   );
 }
 
@@ -112,29 +148,43 @@ export function MultichainWallet() {
   const wallet = useWallet();
   const portfolio = useResource<MultichainPortfolioResponse>("multichain/portfolio", 30000);
   const w = wallet.error ? undefined : wallet.data;
-  const holdings = portfolio.error ? [] : (portfolio.data?.items ?? []);
+  const items = portfolio.error ? undefined : portfolio.data?.items;
+  const holdings = items ?? [];
+  const claimable = items?.reduce((sum, h) => sum + claimableOf(h), 0n);
   return (
     <InvestorShell page="wallet" title="Wallet" subtitle="Your reID wallet on BNB Smart Chain, Ethereum and TRON">
-      <DataState loading={wallet.isLoading} error={wallet.error} onRetry={() => void wallet.mutate()} />
+      <div className="iv-wallet-top">
+        <Panel className="iv-mcw-summary">
+          <p className="iv-eyebrow">USDT across all networks</p>
+          <strong>{w ? amount(w.usdtTotalAtomic, w.usdtTotalDecimals, "USDT") : "—"}</strong>
+          {w ? <p className="iv-muted">{w.complete ? "Balances read from reID just now." : "Some networks could not be read, so this total may be incomplete."} Fee coins (TRX / BNB / ETH) are shown on each network and are not converted.</p> : null}
+        </Panel>
+        <QuickActions claimable={claimable} />
+      </div>
+      {wallet.isLoading || portfolio.isLoading ? (
+        <Loading>Loading your balances…</Loading>
+      ) : (
+        <DataState
+          error={wallet.error || portfolio.error}
+          onRetry={() => {
+            void wallet.mutate();
+            void portfolio.mutate();
+          }}
+        />
+      )}
       {w ? (
-        <>
-          <Panel className="iv-mcw-summary">
-            <p className="iv-eyebrow">USDT across all networks</p>
-            <strong>{amount(w.usdtTotalAtomic, w.usdtTotalDecimals, "USDT")}</strong>
-            <p className="iv-muted">{w.complete ? "Balances read from reID just now." : "Some networks could not be read, so this total may be incomplete."} Network coins are shown on each network and are not converted.</p>
-          </Panel>
-          <div className="iv-mcw-grid">
-            {w.networks.map((network) => (
-              <NetworkCard key={network.chainId} network={network} />
-            ))}
-          </div>
-          <ComingSoonRow what="INFRA wallet balances will appear here when INFRA launches." />
-        </>
+        <div className="iv-mcw-grid">
+          {w.networks.map((network) => (
+            <NetworkCard key={network.chainId} network={network} />
+          ))}
+        </div>
       ) : null}
       <Panel title="Your shares" subtitle="Shares you hold in each project, by network">
-        <DataState loading={portfolio.isLoading} error={portfolio.error} empty={!portfolio.isLoading && !portfolio.error && holdings.length === 0} onRetry={() => void portfolio.mutate()}>
-          You don’t hold any shares yet. <Link href="/invest/explore">Explore projects</Link>
-        </DataState>
+        {items && holdings.length === 0 ? (
+          <p className="iv-empty">
+            You don’t hold any shares yet. <Link href="/invest/explore">Explore projects</Link>
+          </p>
+        ) : null}
         {holdings.length ? (
           <div className="iv-table-scroll">
             <table className="iv-mcw-table">
@@ -166,12 +216,26 @@ export function MultichainWallet() {
   );
 }
 
-const DEPOSIT_HINTS: Record<string, string> = {
-  "tron-nile": "Lowest fees · supported by most exchanges",
-  "bsc-testnet": "Low fees",
-  sepolia: "Highest fees",
-};
 const DEPOSIT_ORDER = ["tron-nile", "bsc-testnet", "sepolia"];
+type Balances = Record<string, { usdt: string; native: string }>;
+
+/** What arrived since the page opened: balance increases per network, oldest reading kept as the baseline. */
+function useArrivals(w: MultichainWalletResponse | undefined) {
+  const [baseline, setBaseline] = useState<Balances>({});
+  const fresh = (w?.networks ?? []).filter((n) => !(n.network in baseline) && atomic(n.usdt.balanceAtomic) && atomic(n.native.balanceAtomic));
+  if (fresh.length) setBaseline({ ...baseline, ...Object.fromEntries(fresh.map((n) => [n.network, { usdt: n.usdt.balanceAtomic!, native: n.native.balanceAtomic! }])) });
+  const arrivals: string[] = [];
+  for (const n of w?.networks ?? []) {
+    const start = baseline[n.network];
+    if (!start) continue;
+    const name = networkName(n.network);
+    if (atomic(n.usdt.balanceAtomic) && BigInt(n.usdt.balanceAtomic) > BigInt(start.usdt))
+      arrivals.push(`+${amount((BigInt(n.usdt.balanceAtomic) - BigInt(start.usdt)).toString(), n.usdt.decimals, "USDT")} on ${name}`);
+    if (atomic(n.native.balanceAtomic) && BigInt(n.native.balanceAtomic) > BigInt(start.native))
+      arrivals.push(`+${amount((BigInt(n.native.balanceAtomic) - BigInt(start.native)).toString(), n.native.decimals, n.native.symbol)} on ${name}`);
+  }
+  return arrivals;
+}
 
 export function MultichainDeposit() {
   const params = useSearchParams();
@@ -184,12 +248,14 @@ export function MultichainDeposit() {
   const network = w?.networks.find((n) => n.network === selected);
   const meta = NETWORKS.find((n) => n.key === selected)!;
   const ordered = DEPOSIT_ORDER.map((key) => NETWORKS.find((n) => n.key === key)!);
-  const coin = network?.native.symbol ?? "the network coin";
+  const coin = network?.native.symbol ?? meta.coin;
   const what = kind === "USDT" ? meta.usdt : coin;
+  const guide = FEE_COIN_GUIDE[selected];
   const noFee = network && atomic(network.native.balanceAtomic) && BigInt(network.native.balanceAtomic) === 0n;
+  const arrivals = useArrivals(w);
   return (
-    <InvestorShell page="deposit" title="Add money" subtitle="Add USDT to your reID wallet to buy shares">
-      <DataState loading={wallet.isLoading} error={wallet.error} onRetry={() => void wallet.mutate()} />
+    <InvestorShell page="deposit" title="Deposit" subtitle="Deposit USDT to your reID wallet to buy shares">
+      {wallet.isLoading ? <Loading>Loading your balances…</Loading> : <DataState error={wallet.error} onRetry={() => void wallet.mutate()} />}
       <div className="iv-main-sidebar iv-deposit-page">
         <Panel className="iv-deposit-form">
           <fieldset className="iv-deposit-options">
@@ -206,12 +272,12 @@ export function MultichainDeposit() {
             </div>
           </fieldset>
           <fieldset className="iv-deposit-options">
-            <legend>2. Which network does your exchange or app send on?</legend>
+            <legend>2. Which test network are you sending on?</legend>
             <div className="iv-deposit-methods iv-add-networks">
               {ordered.map((n) => (
                 <label key={n.key} className={selected === n.key ? "iv-selected-option" : ""}>
                   <input type="radio" name="deposit-network" checked={selected === n.key} onChange={() => setChoice(n.key)} />
-                  <span><strong>{n.short}</strong><small>{kind === "USDT" ? n.usdt : n.name} · {DEPOSIT_HINTS[n.key]}</small></span>
+                  <span><strong>{n.deposit}</strong><small>{kind === "USDT" ? n.usdt : n.coin} · Test network: send test {kind === "USDT" ? "USDT" : n.coin} only</small></span>
                 </label>
               ))}
               <label className="iv-method-coming">
@@ -227,10 +293,10 @@ export function MultichainDeposit() {
               <div className="iv-deposit-address">
                 <div className="iv-qr"><AddressQr value={network.address} label={`QR code for your ${meta.short} address`} /></div>
                 <div>
-                  <p>Send <strong>{what}</strong> on <strong>{meta.short}</strong> to</p>
+                  <p>Send <strong>{what}</strong> on <strong>{meta.deposit}</strong> to</p>
                   <code data-deposit-wallet>{network.address}</code>
                   <div className="iv-action-row"><CopyButton value={network.address} /><Tag tone="amber">{meta.short} network only</Tag></div>
-                  <small className="iv-add-warning">Choose {meta.short} in your exchange or app. Money sent on another network can be lost.</small>
+                  <small className="iv-add-warning">Send on {meta.deposit} only. Money sent on another network can be lost. Real funds sent from an exchange will not arrive here.</small>
                 </div>
               </div>
             ) : (
@@ -239,9 +305,11 @@ export function MultichainDeposit() {
           </div>
           {network ? (
             <div className="iv-add-arrival" role="status">
-              <strong>We’ll show it here when it arrives.</strong>
+              <strong>{arrivals.length ? `Received ${arrivals.join(" and ")}. Next: choose a project` : "We’ll show it here when it arrives."}</strong>
+              {arrivals.length ? <span><Link className="iv-text-link" href="/invest/explore">Buy shares</Link></span> : null}
               <span>You have {amount(network.usdt.balanceAtomic, network.usdt.decimals, "USDT")} and {amount(network.native.balanceAtomic, network.native.decimals, network.native.symbol)} on {meta.short}. This updates every 30 seconds.</span>
-              {kind === "USDT" && noFee ? <span>You’ll also need a little {coin} for the network fee. <button type="button" className="iv-text-link" onClick={() => setKind("FEE")}>Add {coin}</button></span> : null}
+              {kind === "FEE" && guide ? <span>Send at least ~{guide.amount} {coin}, enough for about {guide.purchases} purchases.</span> : null}
+              {kind === "USDT" && noFee ? <span>You’ll also need a little {coin} for the network fee{guide ? ` (send at least ~${guide.amount} ${coin})` : ""}. <button type="button" className="iv-text-link" onClick={() => setKind("FEE")}>Add {coin}</button></span> : null}
             </div>
           ) : null}
         </Panel>
@@ -249,7 +317,7 @@ export function MultichainDeposit() {
           {w ? (
             w.networks.map((n) => (
               <div className="iv-recent-row" key={n.chainId}>
-                <div><strong>{NETWORKS.find((x) => x.key === n.network)?.short ?? n.name}</strong><small className="iv-muted">{n.status === "ok" ? "Up to date" : "Unavailable right now"}</small></div>
+                <div><strong>{networkName(n.network)}</strong><small className="iv-muted">{n.status === "ok" ? "Up to date" : "Unavailable right now"}</small></div>
                 <span><strong>{amount(n.usdt.balanceAtomic, n.usdt.decimals, "USDT")}</strong><small className="iv-muted">{amount(n.native.balanceAtomic, n.native.decimals, n.native.symbol)}</small></span>
               </div>
             ))
@@ -268,22 +336,30 @@ export function MultichainWithdraw() {
   return (
     <InvestorShell page="withdraw" title="Withdraw" subtitle="Send funds from your reID wallet">
       <Panel title="Send from the reID app">
-        <p>Your funds stay in your own reID wallet. To send USDT or a network coin to another address, open the reID app, choose the network and approve the transfer there.</p>
-        <a className="iv-button iv-primary" href={approvalOrigin} target="_blank" rel="noopener noreferrer">
-          Open reID ↗
-        </a>
+        <ol className="iv-mcw-rules">
+          <li>Open reID and pick the network.</li>
+          <li>Enter the address and amount. Keep a little fee coin (TRX / BNB / ETH) for the network fee.</li>
+          <li>Approve in reID, then check the transfer with Explorer below.</li>
+        </ol>
+        <div className="iv-action-row">
+          <a className="iv-button iv-primary" href={approvalOrigin} target="_blank" rel="noopener noreferrer">
+            Open reID ↗
+          </a>
+          <span className="iv-muted">
+            Want to sell shares instead? <Link href="/invest/marketplace">Resale marketplace</Link> (coming soon)
+          </span>
+        </div>
       </Panel>
-      <DataState loading={wallet.isLoading} error={wallet.error} onRetry={() => void wallet.mutate()} />
+      {wallet.isLoading ? <Loading>Loading your balances…</Loading> : <DataState error={wallet.error} onRetry={() => void wallet.mutate()} />}
       {w ? (
         <Panel title="Your addresses" subtitle="Balances you can send from reID">
           <div className="iv-mcw-grid">
             {w.networks.map((network) => (
-              <NetworkCard key={network.chainId} network={network} />
+              <NetworkCard key={network.chainId} network={network} sendIn={approvalOrigin} />
             ))}
           </div>
         </Panel>
       ) : null}
-      <ComingSoonRow what="Withdrawals on INFRA will be available when INFRA launches." />
     </InvestorShell>
   );
 }
@@ -307,8 +383,8 @@ export function MultichainEarnings() {
     return { claimable, claimed, complete };
   })();
   return (
-    <InvestorShell page="earnings" title="My earnings" subtitle="Revenue from the projects you own, paid in USDT on each network">
-      <DataState loading={portfolio.isLoading} error={portfolio.error} onRetry={() => void portfolio.mutate()} />
+    <InvestorShell page="earnings" title="My earnings" subtitle="Earnings from the projects you own, paid in USDT on each network">
+      {portfolio.isLoading ? <Loading>Loading your earnings…</Loading> : <DataState error={portfolio.error} onRetry={() => void portfolio.mutate()} />}
       {portfolio.data && !portfolio.error ? (
         <div className="iv-mcw-kpis">
           <Panel>
@@ -328,9 +404,9 @@ export function MultichainEarnings() {
         </p>
       ) : null}
       {items.map((h: Holding) => (
-        <Panel key={h.projectId} title={h.title} subtitle={`${formatShares(h.totalShares, unitsPerBlockOf(h))} shares across ${h.chains.length} ${h.chains.length === 1 ? "network" : "networks"}`}>
+        <Panel key={h.projectId} title={h.title} subtitle={`${formatShares(h.totalShares, unitsPerBlockOf(h))} shares across ${plural(h.chains.length, "network", "networks")}`}>
           <div className="iv-table-scroll">
-            <table className="iv-mcw-table">
+            <table className="iv-mcw-table iv-mcw-earnings">
               <thead>
                 <tr>
                   <th>Network</th>
@@ -345,10 +421,10 @@ export function MultichainEarnings() {
                   const claimable = atomic(c.claimableAtomic) ? BigInt(c.claimableAtomic) : 0n;
                   return (
                     <tr key={c.chainId}>
-                      <td>{networkName(c.network)}</td>
-                      <td>{formatShares(c.shares, unitsPerBlockOf(h))}</td>
-                      <td>{amount(c.claimableAtomic, c.usdtDecimals, "USDT")}</td>
-                      <td>{amount(c.claimedAtomic, c.usdtDecimals, "USDT")}</td>
+                      <td data-label="Network">{networkName(c.network)}</td>
+                      <td data-label="Shares">{formatShares(c.shares, unitsPerBlockOf(h))}</td>
+                      <td data-label="Claimable">{amount(c.claimableAtomic, c.usdtDecimals, "USDT")}</td>
+                      <td data-label="Claimed so far">{amount(c.claimedAtomic, c.usdtDecimals, "USDT")}</td>
                       <td>
                         <button type="button" className="iv-button iv-small iv-primary" disabled={claimable === 0n} onClick={() => setClaim({ command: { type: "CLAIM", projectId: h.projectId, chainId: c.chainId }, network: networkName(c.network) })}>
                           Claim
@@ -362,7 +438,6 @@ export function MultichainEarnings() {
           </div>
         </Panel>
       ))}
-      <ComingSoonRow what="Earnings from INFRA projects will appear here when INFRA launches." />
       {claim ? (
         <MultichainReview
           command={claim.command}
@@ -377,10 +452,42 @@ export function MultichainEarnings() {
   );
 }
 
-function ActivityRow({ item }: { item: Activity }) {
+/** One plain line on why a row is pending or failed, and what to do next. */
+function ActivityHelp({ item }: { item: Activity }) {
+  const { approvalOrigin } = usePlatform();
+  if (item.status === "pending")
+    return item.txHash ? (
+      <small className="iv-muted">Confirming on {networkName(item.network)}, usually a few minutes.</small>
+    ) : (
+      <small className="iv-muted">
+        Waiting for your approval in reID.{" "}
+        {approvalOrigin ? (
+          <a className="iv-text-link" href={approvalOrigin} target="_blank" rel="noopener noreferrer">
+            Open reID ↗
+          </a>
+        ) : null}
+      </small>
+    );
+  if (item.status === "failed")
+    return item.txHash ? (
+      <small className="iv-muted">
+        Failed on the network. The fee may have been used. <Link className="iv-text-link" href="/invest/support">Support</Link>
+      </small>
+    ) : (
+      <small className="iv-muted">Not sent. Nothing left your wallet.</small>
+    );
+  return null;
+}
+
+function ActivityRow({ item, highlighted = false }: { item: Activity; highlighted?: boolean }) {
+  const row = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (highlighted) row.current?.scrollIntoView?.({ block: "center" });
+  }, [highlighted]);
   const value = item.amountAtomic && item.decimals !== null && item.symbol ? amount(item.amountAtomic, item.decimals, item.symbol) : null;
+  const shares = item.quantity ? formatShares(item.quantity, unitsPerBlockOf(item)) : null;
   return (
-    <li className="iv-mcw-activity-row">
+    <li ref={row} className={highlighted ? "iv-mcw-activity-row iv-you-row" : "iv-mcw-activity-row"} aria-current={highlighted ? "true" : undefined}>
       <div>
         <strong>{TYPES[item.type] ?? item.type}</strong>
         <span className="iv-muted">
@@ -388,15 +495,16 @@ function ActivityRow({ item }: { item: Activity }) {
         </span>
       </div>
       <div>
-        {item.quantity ? <span>{formatShares(item.quantity, unitsPerBlockOf(item))} {formatShares(item.quantity, unitsPerBlockOf(item)) === "1" ? "share" : "shares"}</span> : null}
-        {value ? <span>{value}</span> : null}
+        {shares ? <span>{shares} {shares === "1" ? "share" : "shares"}</span> : null}
+        {value ? <span>{item.type === "APPROVE_USDT" ? `Limit: ${value}` : value}</span> : null}
       </div>
       <div>
         <Tag tone={STATUS_TONE[item.status] ?? "neutral"}>{item.status === "confirmed" ? "Confirmed" : item.status === "pending" ? "Pending" : "Failed"}</Tag>
+        <ActivityHelp item={item} />
         <time dateTime={item.at}>{new Date(item.at).toLocaleString()}</time>
         {item.explorerUrl ? (
           <a href={item.explorerUrl} target="_blank" rel="noopener noreferrer">
-            View ↗
+            View on block explorer ↗
           </a>
         ) : null}
       </div>
@@ -404,7 +512,10 @@ function ActivityRow({ item }: { item: Activity }) {
   );
 }
 
-export function MultichainActivityFeed({ limit, network = "", type = "" }: { limit?: number; network?: string; type?: string }) {
+/** Activity ids from the app are `app:<intent id>`; a notification names the intent id. */
+const isIntent = (item: Activity, intent: string) => item.id === intent || item.id === `app:${intent}`;
+
+export function MultichainActivityFeed({ network = "", type = "", intent }: { network?: string; type?: string; intent?: string }) {
   const { live } = usePlatform();
   const query = (cursor: string | null) => {
     const q = new URLSearchParams();
@@ -420,17 +531,26 @@ export function MultichainActivityFeed({ limit, network = "", type = "" }: { lim
     { revalidateFirstPage: true, refreshInterval: 30000, shouldRetryOnError: false },
   );
   const items = (pages.data ?? []).flatMap((p) => p.items);
-  const shown = limit ? items.slice(0, limit) : items;
-  const more = !limit && pages.data?.at(-1)?.nextCursor;
+  const more = pages.data?.at(-1)?.nextCursor;
+  const found = intent ? items.some((item) => isIntent(item, intent)) : false;
   return (
     <>
-      <DataState loading={pages.isLoading} error={pages.error} empty={!pages.isLoading && !pages.error && items.length === 0} onRetry={() => void pages.mutate()}>
-        No activity yet.
-      </DataState>
-      {shown.length ? (
+      {pages.isLoading ? (
+        <Loading>Loading your activity…</Loading>
+      ) : (
+        <DataState error={pages.error} empty={!pages.error && items.length === 0} onRetry={() => void pages.mutate()}>
+          No activity yet.
+        </DataState>
+      )}
+      {intent && pages.data && !pages.error && !found ? (
+        <p className="iv-muted" role="status">
+          This transaction is still being processed. It will appear here once it is recorded.
+        </p>
+      ) : null}
+      {items.length ? (
         <ul className="iv-mcw-activity">
-          {shown.map((item) => (
-            <ActivityRow key={item.id} item={item} />
+          {items.map((item) => (
+            <ActivityRow key={item.id} item={item} highlighted={Boolean(intent && isIntent(item, intent))} />
           ))}
         </ul>
       ) : null}
@@ -443,7 +563,7 @@ export function MultichainActivityFeed({ limit, network = "", type = "" }: { lim
   );
 }
 
-export function MultichainActivity() {
+export function MultichainActivity({ intent }: { intent?: string }) {
   const [network, setNetwork] = useState("");
   const [type, setType] = useState("");
   return (
@@ -456,7 +576,7 @@ export function MultichainActivity() {
               <option value="">All networks</option>
               {NETWORKS.map((n) => (
                 <option key={n.key} value={n.key}>
-                  {n.name}
+                  {n.short}
                 </option>
               ))}
             </select>
@@ -473,10 +593,79 @@ export function MultichainActivity() {
             </select>
           </label>
         </div>
-        <MultichainActivityFeed key={`${network}-${type}`} network={network} type={type} />
+        <MultichainActivityFeed key={`${network}-${type}`} network={network} type={type} intent={network || type ? undefined : intent} />
       </Panel>
-      <ComingSoonRow what="INFRA activity will appear here when INFRA launches." />
     </InvestorShell>
+  );
+}
+
+function HoldingCard({ holding }: { holding: Holding }) {
+  const claimable = claimableOf(holding);
+  const claimed = holding.chains.reduce((sum, c) => sum + (usdtSix(c.claimedAtomic, c.usdtDecimals) ?? 0n), 0n);
+  const readable = (field: "claimableAtomic" | "claimedAtomic") => holding.chains.every((c) => atomic(c[field]));
+  return (
+    <article className="iv-holding-card">
+      <div className="iv-holding-title">
+        <Initials name={holding.title.slice(0, 2).toUpperCase()} />
+        <div>
+          <h3>{holding.title}</h3>
+          <small>{holding.chains.map((c) => networkName(c.network)).join(" · ")}</small>
+        </div>
+        {claimable > 0n ? <Tag tone="green">To claim</Tag> : null}
+      </div>
+      <dl>
+        <div>
+          <dt>Shares</dt>
+          <dd>{formatShares(holding.totalShares, unitsPerBlockOf(holding))}</dd>
+        </div>
+        <div>
+          <dt>To claim</dt>
+          <dd>{readable("claimableAtomic") ? `${units(claimable.toString(), 6)} USDT` : "—"}</dd>
+        </div>
+        <div>
+          <dt>Claimed</dt>
+          <dd>{readable("claimedAtomic") ? `${units(claimed.toString(), 6)} USDT` : "—"}</dd>
+        </div>
+      </dl>
+      <div className="iv-two-buttons">
+        <Link className="iv-button iv-blue" href="/invest/earnings">My earnings</Link>
+        <Link className="iv-button iv-primary" href={`/invest/products/${holding.projectId}`}>Manage</Link>
+      </div>
+    </article>
+  );
+}
+
+type Kpi = { title: string; value: string; note: string; href: string; loading: boolean; failed: boolean; retry: () => void };
+
+function KpiCard({ title, value, note, href, loading, failed, retry }: Kpi) {
+  // A failed card keeps its slot and offers Retry; a link cannot hold a button.
+  if (failed)
+    return (
+      <div className="iv-panel iv-mcw-kpi">
+        <p className="iv-eyebrow">{title}</p>
+        <strong>—</strong>
+        <small>
+          Couldn’t load –{" "}
+          <button type="button" className="iv-text-link" onClick={retry}>
+            Retry
+          </button>
+        </small>
+      </div>
+    );
+  return (
+    <Link href={href} className="iv-panel iv-mcw-kpi">
+      <p className="iv-eyebrow">{title}</p>
+      <strong>{loading ? "—" : value}</strong>
+      <small>{loading ? "Loading…" : note}</small>
+    </Link>
+  );
+}
+
+function GetStarted() {
+  return (
+    <p className="iv-empty">
+      Get started: 1. <Link href="/invest/deposit">Deposit</Link> USDT and a little fee coin (TRX / BNB / ETH) → 2. <Link href="/invest/explore">Choose a project</Link> → 3. Buy shares
+    </p>
   );
 }
 
@@ -484,34 +673,59 @@ export function MultichainHome() {
   const { user } = usePlatform();
   const wallet = useWallet();
   const portfolio = useResource<MultichainPortfolioResponse>("multichain/portfolio", 30000);
+  const activity = useResource<MultichainActivityResponse>("multichain/activity", 30000);
   const w = wallet.error ? undefined : wallet.data;
   const items = portfolio.error ? undefined : portfolio.data?.items;
+  const recent = activity.error ? undefined : activity.data?.items;
   const shares = items ? totalShares(items) : undefined;
-  const claimable = items?.reduce((sum, h) => sum + h.chains.reduce((s, c) => s + (usdtSix(c.claimableAtomic, c.usdtDecimals) ?? 0n), 0n), 0n);
-  const cards = [
-    { title: "Wallet balance", value: w ? amount(w.usdtTotalAtomic, w.usdtTotalDecimals, "USDT") : "—", note: w && !w.complete ? "Some networks could not be read" : "USDT across all networks", href: "/invest/wallet" },
-    { title: "Available to claim", value: claimable === undefined ? "—" : `${units(claimable.toString(), 6)} USDT`, note: "Claim on each network", href: "/invest/earnings" },
-    { title: "Shares held", value: shares === undefined ? "—" : shares, note: items ? `${items.length} ${items.length === 1 ? "project" : "projects"}` : "Across all projects", href: "/invest/wallet" },
+  const claimable = items?.reduce((sum, h) => sum + claimableOf(h), 0n);
+  const claimNetworks = new Set((items ?? []).flatMap((h) => h.chains.filter((c) => (usdtSix(c.claimableAtomic, c.usdtDecimals) ?? 0n) > 0n).map((c) => c.network))).size;
+  const pending = recent?.filter((item) => item.status === "pending").length;
+  const state = (resource: { isLoading: boolean; error: unknown; data: unknown; mutate: () => unknown }) => ({ loading: resource.isLoading && resource.data === undefined, failed: Boolean(resource.error), retry: () => void resource.mutate() });
+  const cards: Kpi[] = [
+    { title: "Wallet balance", value: w ? amount(w.usdtTotalAtomic, w.usdtTotalDecimals, "USDT") : "—", note: w && !w.complete ? "Some networks could not be read" : "USDT across all networks", href: "/invest/wallet", ...state(wallet) },
+    { title: "Available to claim", value: claimable === undefined ? "—" : `${units(claimable.toString(), 6)} USDT`, note: claimable === undefined ? "Earnings in USDT" : claimNetworks ? `On ${plural(claimNetworks, "network", "networks")} – open My earnings` : "Nothing to claim yet", href: "/invest/earnings", ...state(portfolio) },
+    { title: "Shares held", value: shares === undefined ? "—" : shares, note: items ? plural(items.length, "project", "projects") : "Across all projects", href: "/invest/wallet", ...state(portfolio) },
+    { title: "Pending", value: pending === undefined ? "—" : String(pending), note: pending === undefined ? "Purchases and claims" : pending ? "Purchases and claims waiting" : "Nothing waiting", href: "/invest/activity", ...state(activity) },
   ];
   return (
-    <InvestorShell page="home" title={`Welcome back, ${user.name.split(/\s+/)[0]}`} subtitle="Your reID wallet and shares on BNB Smart Chain, Ethereum and TRON">
+    <InvestorShell page="home" title={`Welcome back, ${user.name.split(/\s+/)[0]}`} subtitle="Your balance, shares and earnings at a glance">
       <div className="iv-mcw-kpis">
         {cards.map((card) => (
-          <Link key={card.title} href={card.href} className="iv-panel iv-mcw-kpi">
-            <p className="iv-eyebrow">{card.title}</p>
-            <strong>{card.value}</strong>
-            <small>{card.note}</small>
-          </Link>
+          <KpiCard key={card.title} {...card} />
         ))}
       </div>
-      <DataState loading={wallet.isLoading || portfolio.isLoading} error={wallet.error || portfolio.error} onRetry={() => { void wallet.mutate(); void portfolio.mutate(); }} />
+      <DataState error={wallet.error || portfolio.error} onRetry={() => { void wallet.mutate(); void portfolio.mutate(); }} />
+      <Panel title="Your holdings" className="iv-mcw-holdings">
+        {portfolio.isLoading ? <Loading>Loading your shares…</Loading> : null}
+        {items && items.length === 0 ? (
+          <p className="iv-empty">
+            You don’t hold any shares yet. <Link href="/invest/explore">Explore projects</Link>
+          </p>
+        ) : null}
+        {items?.length ? (
+          <div className="iv-holding-grid">
+            {items.map((holding) => (
+              <HoldingCard key={holding.projectId} holding={holding} />
+            ))}
+          </div>
+        ) : null}
+      </Panel>
       <Panel title="Recent activity">
-        <MultichainActivityFeed limit={5} />
+        {activity.isLoading ? <Loading>Loading your activity…</Loading> : <DataState error={activity.error} onRetry={() => void activity.mutate()} />}
+        {recent && recent.length === 0 ? <GetStarted /> : null}
+        {recent?.length ? (
+          <ul className="iv-mcw-activity">
+            {recent.slice(0, 5).map((item) => (
+              <ActivityRow key={item.id} item={item} />
+            ))}
+          </ul>
+        ) : null}
         <Link className="iv-button iv-small" href="/invest/activity">
           See all activity
         </Link>
       </Panel>
-      <ComingSoonRow what="INFRA projects and balances will appear here when INFRA launches." />
+      <MoreProjectsSoon />
     </InvestorShell>
   );
 }
@@ -521,7 +735,7 @@ export function MarketplaceComingSoon() {
     <InvestorShell page="marketplace" title="Resale marketplace" subtitle="Buy and sell shares with other investors">
       <Panel className="iv-mcw-summary">
         <Tag tone="neutral">Coming soon</Tag>
-        <p>Reselling shares on BNB Smart Chain, Ethereum and TRON is coming soon. Until then, your shares stay in your reID wallet and keep earning revenue.</p>
+        <p>Reselling shares on BNB Smart Chain, Ethereum and TRON is coming soon. Until then, your shares stay in your reID wallet and keep earning.</p>
         <Link className="iv-button iv-primary" href="/invest/explore">
           Explore projects
         </Link>
