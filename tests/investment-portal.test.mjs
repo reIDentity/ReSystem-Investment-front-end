@@ -350,7 +350,7 @@ test('Referrals is a main navigation tab after My earnings and is not duplicated
   assert.equal(navLinks(view)[0].getAttribute('aria-current'), 'page');
   assert.equal(view.container.querySelector('header').className, 'iv-header iv-header-referrals');
   fireEvent.click(view.getByRole('button', { name: /Synthetic QA/ }));
-  const menu = view.getByText('Verification: Not requested').parentElement;
+  const menu = view.getByText('Not verified – verify in reID to buy').parentElement;
   assert.deepEqual([...menu.querySelectorAll('a')].map(a => a.textContent), ['Resale marketplace', 'Back to website']);
   assert.equal(view.container.querySelectorAll('a[href="/invest/referrals"]').length, 1);
 });
@@ -421,7 +421,7 @@ test('with the flag off the navigation keeps its six original tabs and the accou
   assert.equal(view.container.querySelector('header').className, 'iv-header');
   fireEvent.click(view.getByRole('button', { name: /Synthetic QA/ }));
   assert.equal(view.queryByRole('link', { name: 'Referrals' }), null);
-  const menu = view.getByText('Verification: Not requested').parentElement;
+  const menu = view.getByText('Not verified').parentElement;
   assert.deepEqual([...menu.querySelectorAll('a')].map(a => a.textContent), ['Resale marketplace', 'Back to website']);
   assert.equal(view.container.querySelector('a[href="/invest/referrals"]'), null);
 });
