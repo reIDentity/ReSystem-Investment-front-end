@@ -8,7 +8,7 @@ export function privateAttachmentPath(ticketId: string, admin = false) {
 }
 export function validatePrivateImage(file: File) {
   if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) throw new Error("Choose a PNG, JPEG or WebP image. Other file types are not supported.");
-  if (!file.size || file.size > 3 * 1024 * 1024) throw new Error("Choose an image no larger than 3 MiB.");
+  if (!file.size || file.size > 3 * 1024 * 1024) throw new Error("Choose an image no larger than 3 MB.");
 }
 export function messageId(value: unknown): string {
   const id = value && typeof value === "object" ? (value as { id?: unknown }).id : undefined;

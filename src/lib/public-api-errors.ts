@@ -10,23 +10,29 @@ const REASONS: Record<string, string> = {
   MC_NO_SHARES: "No shares have been sold yet, so there is no one to pay revenue to.",
   MC_NO_PROCEEDS: "There are no sale proceeds to withdraw on any network.",
   MC_DRY_RUN: "A network rejected this transaction in a dry run. Check balances, allowances and the sale state, then try again.",
-  MC_APPROVE_USDT: "Allow USDT for this project first (step 1), then buy.",
+  MC_APPROVE_USDT: "Approve USDT spending first (step 1), then buy.",
   MC_NO_USDT: "Your wallet does not hold enough USDT on this network.",
-  MC_NO_GAS: "Your wallet needs more of this network’s coin to cover the payment and network fee.",
+  MC_NO_GAS: "Your wallet needs more of this network’s fee coin (TRX / BNB / ETH) to cover the payment and network fee.",
   MC_PENDING: "You already have a purchase waiting on this network. Approve it in reID or wait for it to expire.",
   MC_PHASE_LEFT: "There are not enough shares left in this phase. Choose a smaller quantity.",
   MC_NO_PHASE: "No sale phase is open right now.",
-  MC_WHITELIST_ONLY: "This phase is open to approved investors only.",
+  MC_WHITELIST_ONLY: "This phase is for approved early-access investors.",
   MC_NOT_LIVE: "This project is not live on that network yet.",
   MC_NOTHING_TO_CLAIM: "There is no revenue to claim on this network yet.",
   MC_EXPIRED: "This request expired. Start again to get a fresh price.",
+  // Purchase eligibility refusals (backend portal.ts), so the real reason reaches the investor.
+  KYC_REQUIRED: "Verify your identity in reID before buying. Open reID, finish verification, then try again.",
+  KYC_RECONNECT_REID: "Disconnect reID and connect it again so reSystem can read your identity verification status, then try again.",
+  KYC_CONNECT_REID: "Connect reID so reSystem can read your identity verification status, then try again.",
+  KYC_REID_UNAVAILABLE: "reID could not be reached to confirm your identity verification. Try again in a moment.",
+  MC_HNI_ONLY: "This sale tier is for approved HNI investors only. Contact Support to join the waitlist.",
   PHASE_CHANGED: "The phase or price changed during checkout. Close this review, check the updated total and confirm it again.",
-  PHASE_PRIVATE: "This pre-launch phase is open only to approved investors.",
+  PHASE_PRIVATE: "This early-access phase is for approved investors only.",
   PHASE_CLOSED: "This sale phase is not currently open.",
-  PHASE_CAPACITY: "Choose a quantity within the blocks remaining in this phase.",
+  PHASE_CAPACITY: "Choose a quantity within the shares remaining in this phase.",
 
   INSUFFICIENT_GAS:
-    "Add enough of the network coin (tBNB, ETH or TRX) to cover the payment and network fee. USDT cannot pay the network fee.",
+    "Add enough of the fee coin (TRX / BNB / ETH) to cover the payment and network fee. USDT cannot pay the network fee.",
   SALE_CLOSED:
     "This project’s primary sale is closed. Refresh the project to see its current availability.",
   SUPPLY_CHANGED:
@@ -36,7 +42,7 @@ const REASONS: Record<string, string> = {
   ALLOWANCE_CHANGED:
     "The allowance must match the current purchase price exactly. Refresh the quote before approving.",
   INDEXER_NOT_READY:
-    "Confirmed financial data is temporarily unavailable. Refresh after the indexer catches up.",
+    "Your latest figures are still updating. Refresh in a minute.",
   REVIEW_CHANGED:
     "The transaction details changed. Check the existing request, then review fresh values before approving.",
   FEE_CHANGED:

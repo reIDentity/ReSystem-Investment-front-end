@@ -58,3 +58,18 @@
   .iv-deposit-page .iv-deposit-address { flex-direction:column; align-items:center; }
   .iv-deposit-page .iv-deposit-address > div:last-child { width:100%; }
 }
+/* Home's four KPI cards (L2) sit on the Figma .iv-kpis grid: four columns, two by two at 1023px and below (investor.css). */
+.iv-mcw-kpis.iv-kpis { grid-template-columns:repeat(4,minmax(0,1fr)); }
+@media (max-width:1023px) { .iv-mcw-kpis.iv-kpis { grid-template-columns:repeat(2,1fr); } }
+/* My earnings on phones: each network row becomes a stacked card with a full-width Claim button. Desktop keeps the table. */
+@media (max-width:767px) {
+  .iv-mcw-earnings, .iv-mcw-earnings tbody, .iv-mcw-earnings tr, .iv-mcw-earnings td { display:block; width:100%; }
+  .iv-mcw-earnings thead { display:none; }
+  .iv-mcw-earnings tr { padding:12px 0; border-bottom:1px solid #eef0f4; }
+  .iv-mcw-earnings td { display:flex; justify-content:space-between; gap:12px; padding:4px 0; border-bottom:0; white-space:normal; text-align:right; }
+  .iv-mcw-earnings td::before { content:attr(data-label); color:#6b7280; font-size:12px; text-align:left; }
+  .iv-mcw-earnings td:first-child { font-weight:700; }
+  .iv-mcw-earnings td:last-child { padding-top:10px; }
+  .iv-mcw-earnings td:last-child::before { content:none; }
+  .iv-mcw-earnings td:last-child .iv-button { width:100%; min-height:44px; }
+}

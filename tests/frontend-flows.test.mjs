@@ -248,17 +248,18 @@ const multichainPortfolio = { wallet, tronWallet: 'TSyntheticTron', items: [{ pr
   { chainId: 3448148188, network: 'tron-nile', contract: 'Tc', shares: '1', claimableAtomic: '0', claimedAtomic: '250000', usdtDecimals: 6 },
 ] }] };
 
-test('multichain wallet shows the reID USDT total, each network, unavailable networks and INFRA as coming soon', () => {
+test('multichain wallet shows the reID USDT total, each network and unavailable networks, with addresses behind Copy', () => {
   const { mod } = multichainFixture({ 'multichain/wallet': multichainWallet, 'multichain/portfolio': multichainPortfolio });
   const view = render(React.createElement(mod.MultichainWallet));
   assert.ok(view.getByText('5.5 USDT'));
   assert.ok(view.getByText(/may be incomplete/));
   assert.ok(view.getByText('2 USDT'));
   assert.ok(view.getByText('3.5 USDT'));
-  assert.ok(view.getByText('TSyntheticTron'));
+  assert.equal(view.queryByText('TSyntheticTron'), null);
+  assert.equal(view.getAllByText('Held in your reID wallet').length, 3);
   assert.equal(view.getAllByText('Unavailable').length, 1);
   assert.ok(view.getByText(/reID could not read this network/));
-  assert.ok(view.getByText(/INFRA wallet balances will appear here/));
+  assert.equal(view.queryByText(/INFRA wallet balances/), null);
   assert.equal(view.container.querySelectorAll('tbody tr').length, 2);
   assert.ok(view.getAllByRole('link', { name: 'Deposit' }).some(link => link.getAttribute('href') === '/invest/deposit?network=tron-nile'));
 });
@@ -269,23 +270,25 @@ test('multichain earnings total claimable and claimed USDT and claim only networ
   assert.equal(view.getAllByText('1.5 USDT').length, 2);
   assert.equal(view.getAllByText('0.25 USDT').length, 2);
   const buttons = view.getAllByRole('button', { name: 'Claim' });
+  assert.equal(buttons.length, 1);
   assert.equal(buttons[0].disabled, false);
-  assert.equal(buttons[1].disabled, true);
+  // A verified zero says why the button is disabled (Q4).
+  assert.equal(view.getByRole('button', { name: 'Nothing to claim yet' }).disabled, true);
   fireEvent.click(buttons[0]);
   assert.equal(JSON.stringify(claims.at(-1).command), JSON.stringify({ type: 'CLAIM', projectId: 'p1', chainId: 97 }));
-  assert.equal(claims.at(-1).network, 'BNB Smart Chain Testnet');
+  assert.equal(claims.at(-1).network, 'BNB Smart Chain');
 });
 
-test('add money asks what and which network, then shows that network address with a plain warning', () => {
+test('Deposit asks what and which test network, then shows that network address with a plain warning', () => {
   const { mod } = multichainFixture({ 'multichain/wallet': multichainWallet }, { search: 'network=tron-nile' });
   const view = render(React.createElement(mod.MultichainDeposit));
   assert.equal(view.getByRole('radio', { name: /^TRON/ }).checked, true);
   assert.equal(view.getByRole('radio', { name: /^USDT/ }).checked, true);
   assert.ok(view.getAllByText('TSyntheticTron').length);
-  assert.ok(view.getByText(/USDT \(TRC-20\) · Lowest fees/));
+  assert.ok(view.getByText(/USDT \(TRC-20\) · Test network: send test USDT only/));
   assert.ok(view.getByText(/Money sent on another network can be lost/));
   fireEvent.click(view.getByRole('radio', { name: /^Ethereum/ }));
-  assert.ok(view.getByText(/USDT \(ERC-20\) · Highest fees/));
+  assert.ok(view.getByText(/USDT \(ERC-20\) · Test network: send test USDT only/));
   fireEvent.click(view.getByRole('radio', { name: /^Fee coin/ }));
   assert.equal(view.getByRole('radio', { name: /^Fee coin/ }).checked, true);
 });
@@ -312,11 +315,12 @@ test('Explore filters by the admin category and tags owned projects from the mul
   fireEvent.click(view.getByRole('tab', { name: 'Identity' }));
   assert.equal(view.queryByText('INFRA Global'), null);
   assert.ok(view.getByText('reID'));
-  fireEvent.click(view.getByRole('tab', { name: 'Services' }));
-  assert.ok(view.getByText('Nothing in this category yet'));
+  // Categories without a project in the complete catalogue are hidden instead of showing an empty page.
+  assert.deepEqual(view.getAllByRole('tab').map(tab => tab.textContent), ['All', 'Finance', 'Identity']);
+  assert.equal(view.queryByRole('tab', { name: 'Services' }), null);
 });
 
-test('buying with USDT adds the one-time allowance step by itself and goes straight to reID approval', async () => {
+test('buying with USDT shows a summary first, then adds the one-time allowance step by itself and goes to reID approval', async () => {
   class PlatformError extends Error { constructor(message, status, code) { super(message); this.status = status; this.code = code; } }
   const calls = [];
   const { MultichainReview } = clientRenderer({
@@ -335,9 +339,16 @@ test('buying with USDT adds the one-time allowance step by itself and goes strai
       return { id: 'allow-1', status: 'AWAITING_APPROVAL', approvalUrl: 'https://app.reidentity.example/approve/allow-1' };
     } },
   }).load('src/components/invest/MultichainProduct.tsx');
-  const view = render(React.createElement(MultichainReview, { command: { type: 'BUY', projectId: 'p1', chainId: 3448148188, asset: 'USDT', quantity: '1', amountAtomic: '25000000' }, network: 'TRON Nile', onClose() {} }));
+  const view = render(React.createElement(MultichainReview, { command: { type: 'BUY', projectId: 'p1', chainId: 3448148188, asset: 'USDT', quantity: '1', amountAtomic: '25000000', referralCode: 'FRIEND77' }, network: 'TRON', total: '25 USDT', payWith: 'USDT on TRON', onClose() {} }));
+  const summary = [...view.container.querySelectorAll('.iv-withdraw-summary dl > div')].map(row => [row.querySelector('dt').textContent, row.querySelector('dd').textContent]);
+  assert.deepEqual(summary, [['Shares', '1'], ['Pay with', 'USDT on TRON'], ['Referral code', 'FRIEND77'], ['Total', '25 USDT']]);
+  assert.ok(view.getByText(/Network fee paid separately in/));
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(calls, [], 'nothing reaches reID before Send to reID');
+  fireEvent.click(view.getByRole('button', { name: 'Send to reID' }));
   await waitFor(() => assert.ok(view.getByText(/Approve in your reID app/)));
-  assert.ok(view.getByText('Allow payment (first time only)'));
+  assert.ok(view.getByText('USDT spending approval (step 1)'));
+  assert.ok(view.getByRole('dialog', { name: 'Buy 1 share' }));
   assert.ok(view.getByText('Buy 1 share'));
   assert.equal(view.queryByText('Prepare'), null);
   assert.deepEqual(calls.slice(0, 3), [['multichain/transactions', 'BUY'], ['multichain/transactions', 'APPROVE_USDT'], ['multichain/transactions/allow-1/submit', null]]);

@@ -69,7 +69,7 @@ test('the real component exposes a labelled chart and exact counts, keeping sele
   assert.match(html, /role="img" aria-label="Share allocation: Issued shares, 54 shares, 0.54%/);
   assert.match(visible(html), /On sale now9,946 sharesAvailable to you25 shares/);
   assert.match(visible(html), /10 selected0.10% of total · included in the sale allocation/);
-  assert.match(visible(html), /one public sale with no early-access whitelist/);
+  assert.match(visible(html), /one public sale with no early-access phase/);
   assert.doesNotMatch(html, /iv-pd-supply-tiles|2% PER TILE/);
 });
 
@@ -78,18 +78,19 @@ test('private phase access and balance limitations stay visible beside the chart
   const html = render({ ...phased, view, walletLimit: 0n });
   assert.match(visible(html), /54 issued · 0.54% of totalIncluded in the phase allocations above/);
   assert.match(visible(html), /On sale now2,946 sharesAvailable to you0 shares/);
-  assert.match(visible(html), /Your wallet is not on this phase’s whitelist/);
+  assert.match(visible(html), /This phase is for approved early-access investors\. Ask support about early access/);
+  assert.doesNotMatch(visible(html), /whitelist/i);
   assert.match(html, /href="\/invest\/support"/);
   assert.doesNotMatch(html, /iv-share-ring-issued/);
 });
 
 test('loading and unavailable states do not draw guessed allocation segments', () => {
   const loading = render({ phased: true, view: undefined, saleLimit: null, walletLimit: null, phasedLoading: true });
-  assert.match(visible(loading), /Checking share allocation/);
+  assert.match(visible(loading), /Loading share allocation/);
   assert.doesNotMatch(loading, /role="img"|30.00%|40.00%/);
   assert.doesNotMatch(visible(loading), /Included in the phase allocations above/);
   const paused = render({ saleLimit: 0n, walletLimit: 0n, paused: true });
   assert.match(visible(paused), /Purchases are paused/);
   assert.match(visible(render({ saleLimit: 0n, walletLimit: 0n, saleOpen: false })), /The primary sale is closed/);
-  assert.match(visible(render({ noGas: true, walletLimit: 0n })), /Your wallet needs the network coin \(tBNB, ETH or TRX\) to pay the network fee/);
+  assert.match(visible(render({ noGas: true, walletLimit: 0n })), /Your wallet needs a fee coin \(TRX \/ BNB \/ ETH\) to pay the network fee/);
 });

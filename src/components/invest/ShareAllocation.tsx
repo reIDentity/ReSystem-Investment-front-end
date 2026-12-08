@@ -63,7 +63,7 @@ export function ShareAllocation({
         <dl className="iv-share-allocation-legend">
           {allocation.map(part => <div key={part.key}><dt><i className={`iv-share-key-${part.key}`} aria-hidden="true" />{part.label}</dt><dd><strong>{count(part.count)}</strong><span>{part.percentage}</span></dd></div>)}
         </dl>
-      </div> : <div className="iv-share-allocation-empty" role="status"><span className="iv-share-empty-ring" aria-hidden="true" /><p>{phasedLoading ? "Checking share allocation…" : "Share allocation is unavailable. Refresh the project to check again."}</p></div>}
+      </div> : <div className="iv-share-allocation-empty" role="status"><span className="iv-share-empty-ring" aria-hidden="true" /><p>{phasedLoading ? "Loading share allocation…" : "Share allocation is unavailable right now. Refresh the page to try again."}</p></div>}
       <div className="iv-share-allocation-notes">
         {phased && allocation && <p><strong>{count(issued)} issued</strong>{issuedPercent !== "—" ? ` · ${issuedPercent} of total` : ""}<span>Included in the phase allocations above.</span></p>}
         {selected && selectedPercent !== "—" && <p className="iv-share-selection" aria-live="polite"><strong>{count(selected)} selected</strong><span>{selectedPercent} of total · included in the sale allocation</span></p>}
@@ -94,10 +94,10 @@ export function ShareAllocation({
             {phase.whitelist
               ? publicView ? "Sign in to check early-access eligibility."
                 : view?.walletApproved === true
-                ? "Your wallet is approved for early access."
+                ? "You are approved for early access."
                 : view?.walletApproved === false
-                  ? "Your wallet is not on this phase’s whitelist."
-                  : "Wallet approval could not be verified."
+                  ? "This phase is for approved early-access investors."
+                  : "Early-access eligibility is checked when you choose your shares."
               : "Open to all investors."}
             {!phase.open && " This phase is not accepting purchases."}
             {!publicView && phase.whitelist && view?.walletApproved === false && (
@@ -113,10 +113,10 @@ export function ShareAllocation({
           <p>No phase is currently active.</p>
         ) : null
       ) : total ? (
-        <p>This project has one public sale with no early-access whitelist.</p>
+        <p>This project has one public sale with no early-access phase.</p>
       ) : null}
       {noGas && saleLimit !== null && saleLimit > 0n && (
-        <p>Your wallet needs the network coin (tBNB, ETH or TRX) to pay the network fee.</p>
+        <p>Your wallet needs a fee coin (TRX / BNB / ETH) to pay the network fee.</p>
       )}
       {comingSoon ? null : publicView ? <p>Connect with reID to check your balance and review an investment. No funds move until you approve.</p> : walletLimit !== null ? walletLimit > 0n && (
         <p>Your limit uses your {assetLabel(asset)} balance before network fees. Final costs are checked at review.</p>

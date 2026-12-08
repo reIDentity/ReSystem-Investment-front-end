@@ -11,7 +11,7 @@ const SAFE = new Set(["GET", "HEAD"]);
 const ROUTES: [RegExp, string[]][] = [
   [/^auth\/session$/, ["GET"]], [/^auth\/logout$/, ["POST"]], [/^auth\/reid\/(start|callback)$/, ["GET"]],
   [/^auth\/reid\/device$/, ["POST", "DELETE"]], [/^auth\/reid\/device\/poll$/, ["POST"]],
-  [/^projects(?:\/[a-zA-Z0-9_-]+(?:\/(?:supply|multichain-quote))?)?$/, ["GET"]],
+  [/^projects(?:\/[a-zA-Z0-9_-]+(?:\/(?:supply|multichain-quote|multichain\/revenue))?)?$/, ["GET"]],
   [/^chains$/, ["GET"]], [/^multichain\/(?:portfolio|wallet|activity)$/, ["GET"]],
   [/^multichain\/transactions$/, ["POST"]], [/^multichain\/transactions\/[a-zA-Z0-9_-]+$/, ["GET"]],
   [/^multichain\/transactions\/[a-zA-Z0-9_-]+\/submit$/, ["POST"]],
