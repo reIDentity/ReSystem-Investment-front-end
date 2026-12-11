@@ -216,7 +216,7 @@ test('Activity rows explain pending and failed states and name the explorer link
   const mod = walletModule({}, { feed });
   const view = render(React.createElement(mod.MultichainActivity));
   assert.match(view.getByText(/Waiting for your approval in reID\./).textContent, /Open reID ↗/);
-  assert.equal(hrefOf(view, 'Open reID ↗'), origin);
+  assert.equal(hrefOf(view, 'Open reID ↗'), `${origin}/tx-approve`);
   assert.ok(view.getByText('Confirming on TRON, usually a few minutes.'));
   assert.ok(view.getByText('Not sent. Nothing left your wallet.'));
   assert.match(view.getByText(/Failed on the network\. The fee may have been used\./).textContent, /Support/);

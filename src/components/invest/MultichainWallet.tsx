@@ -465,7 +465,7 @@ function ActivityHelp({ item }: { item: Activity }) {
       <small className="iv-muted">
         Waiting for your approval in reID.{" "}
         {approvalOrigin ? (
-          <a className="iv-text-link" href={approvalOrigin} target="_blank" rel="noopener noreferrer">
+          <a className="iv-text-link" href={`${approvalOrigin}/tx-approve`} target="_blank" rel="noopener noreferrer">
             Open reID ↗
           </a>
         ) : null}
