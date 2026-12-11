@@ -178,7 +178,10 @@ test('Buy opens a summary and nothing is sent to reID until "Send to reID"', asy
   assert.ok(view.getByText('Network fee paid separately in BNB.'));
   assert.equal(calls.length, 0);
   fireEvent.click(view.getByRole('button', { name: 'Send to reID' }));
-  await waitFor(() => assert.ok(view.getByText(/Approve in your reID app/)));
+  await waitFor(() => assert.ok(view.getByText(/Approve in your reID app or your browser/)));
+  const browser = view.getByRole('link', { name: 'Continue in your browser' });
+  assert.equal(browser.getAttribute('href'), `${approvalOrigin}/approve/t1`);
+  assert.equal(browser.getAttribute('target'), '_blank');
   assert.equal(calls[0][0], 'multichain/transactions');
   document.cookie = 'resystem_ref=; Max-Age=0; Path=/';
 });

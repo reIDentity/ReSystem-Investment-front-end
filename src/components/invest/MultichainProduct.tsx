@@ -493,9 +493,9 @@ export function MultichainReview({ command, network, onClose, total, payWith, re
         </div>
       ) : status === "AWAITING_APPROVAL" && url ? (
         <div className="iv-flow-approve">
-          <p><strong>Approve in your reID app.</strong> We sent the request to your phone. You can also scan this code.</p>
+          <p><strong>Approve in your reID app or your browser.</strong> We sent the request to your reID app. Scan this code with the app, or continue in your browser and sign in with your email.</p>
           <ReidApprovalQr url={url} />
-          <a className="iv-button iv-primary" href={url} target="_blank" rel="noreferrer">Open reID</a>
+          <a className="iv-button iv-primary" href={url} target="_blank" rel="noopener noreferrer">Continue in your browser</a>
         </div>
       ) : stillProcessing ? (
         <p className="iv-muted" role="status">Still processing. You can close this; the {what} stays in <Link className="iv-text-link" href="/invest/activity">Activity</Link>.</p>
