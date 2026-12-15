@@ -8,7 +8,7 @@ import { assetLabel, contractAsset, decimals, units } from "@/lib/platform/money
 import { formatUsdEquivalent, type AssetTotals } from "@/lib/platform/valuation";
 import { projectArtworkUrl } from "@/lib/platform/media";
 import { projectContributionPath } from "@/lib/platform/public-project";
-import { COMING_SOON_LABEL, isComingSoon } from "@/lib/platform/portal";
+import { COMING_SOON_LABEL, indicativeYieldLabel, isComingSoon } from "@/lib/platform/portal";
 import { readRevenueSeries, revenueChart, revenueMoney, type VerifiedRevenueSeries } from "@/lib/platform/revenue-values";
 import type { LandingProject } from "@/lib/platform/landing-data";
 import { CopyButton, DataState } from "./InvestorUI";
@@ -91,7 +91,7 @@ export function ProjectOverview({ project, state, revenue, networkRevenue, saleL
   const onSale = comingSoon ? undefined : saleLimit?.toString();
   const saleAvailable = !comingSoon && saleLimit !== null && saleLimit > 0n;
   const total = supplyTotal || p?.maxFractions;
-  const indicativeYield = p?.indicativeYieldBps != null && Number.isSafeInteger(p.indicativeYieldBps) && p.indicativeYieldBps >= 0 ? `${units(String(p.indicativeYieldBps), 2)}%` : "—";
+  const indicativeYield = indicativeYieldLabel(p) ?? "—";
   const signInHref = p ? projectContributionPath(p.id) : "/invest";
   const contributeHref = publicView ? signInHref : "#invest";
   const pricingFacts = [
