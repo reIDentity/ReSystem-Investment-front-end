@@ -1,0 +1,159 @@
+/* The signed-in app. Type, colours, buttons, sheets and the dock come from the site's own styles;
+   this file adds the frame around every page and the pieces that pages share. */
+.invest { min-height: 100svh; }
+.iv-stage { position: relative; }
+.iv-page { display: block; padding-bottom: calc(var(--dock) + 56px); }
+:where(.invest) h2 { font: 500 1.75rem/1.1 var(--display); letter-spacing: -0.045em; text-wrap: balance; }
+
+/* Header. On phones it lies on the top of the page, and the dock below is the navigation. */
+.iv-header { position: absolute; z-index: 20; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: max(8px, env(safe-area-inset-top)) var(--edge) 8px; }
+.iv-header nav, .iv-account { display: none; }
+.iv-notification { position: relative; width: 44px; height: 44px; }
+.iv-notification .pixel { width: 18px; height: 18px; }
+.iv-notification i { position: absolute; top: 8px; right: 8px; width: 10px; height: 10px; background: var(--blue); box-shadow: 0 0 0 2px var(--fill); }
+.iv-service-banner { padding: max(12px, env(safe-area-inset-top)) var(--edge) 12px; background: #ffe9b8; color: #453000; font-size: 0.9375rem; line-height: 1.4; }
+
+/* Page top */
+.iv-heading { display: grid; gap: 14px; width: 100%; max-width: 1600px; margin-inline: auto; padding: 84px var(--edge) 0; }
+.iv-heading .lead { margin-top: 10px; }
+.iv-network { display: flex; align-items: center; gap: 8px; font-size: 0.8125rem; font-weight: 500; line-height: 1.3; color: var(--quiet); }
+.iv-network i { flex: none; width: 8px; height: 8px; background: var(--blue); }
+.iv-heading__actions { display: none; }
+
+/* A page that opens with a coloured band */
+.iv-hero { padding: 84px 0 32px; }
+.iv-hero--blue { background: var(--blue); color: #fff; }
+.iv-hero--ink { background: var(--ink); color: #fff; }
+.iv-hero .iv-network { color: inherit; }
+.iv-hero--blue .iv-network i { background: #fff; }
+.iv-hero--ink .lead, .iv-hero--ink .fine { color: #b4b8c0; }
+.iv-hero--blue :focus-visible { outline-color: #fff; }
+/* --n is the number of characters, so a large amount shrinks to stay on one line */
+.iv-figure { font: 500 min(5rem, calc((100vw - 2 * var(--edge) - 3.4rem) / (var(--n) * 0.54))) / 1 var(--display); letter-spacing: -0.065em; white-space: nowrap; }
+.iv-figure small { font: 500 1.125rem/1 var(--display); letter-spacing: -0.02em; }
+
+/* Content */
+.iv-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 48px; width: 100%; max-width: 1600px; margin-inline: auto; padding: 32px var(--edge) 0; }
+.iv-panel { min-width: 0; }
+.iv-panel__head { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; margin-bottom: 12px; }
+.iv-panel__sub { margin: -8px 0 16px; color: var(--quiet); }
+.iv-card { padding: 20px; border-radius: var(--r); background: var(--surface); }
+.iv-action-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.iv-text-link { font-weight: 500; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
+button.iv-text-link { min-height: 44px; margin-block: -10px; }
+
+.iv-tag { display: inline-flex; align-items: center; flex: none; min-height: 28px; padding: 0 10px; border-radius: 3px; font-size: 0.875rem; font-weight: 500; line-height: 1.1; white-space: nowrap; }
+.iv-tag-green { background: #d3f2e1; color: #0a5a37; }
+.iv-tag-blue { background: #d3e9ff; color: #004a8f; }
+.iv-tag-amber { background: #ffe9b8; color: #453000; }
+.iv-tag-neutral { background: var(--fill); color: var(--quiet); }
+
+/* Loading, nothing yet, and something went wrong */
+.iv-loading-state { display: flex; align-items: center; gap: 12px; padding-block: 12px; color: var(--quiet); font-weight: 500; }
+.iv-loading-state i { flex: none; width: 12px; height: 12px; background: var(--blue); animation: wait 1.2s steps(2, jump-none) infinite; }
+.iv-empty { color: var(--quiet); text-wrap: pretty; }
+.iv-form-error { display: grid; gap: 12px; justify-items: start; padding: 14px 16px; border-radius: var(--r); background: #ffe9b8; color: #453000; font-size: 0.9375rem; line-height: 1.45; }
+.iv-form-error .chip { background: rgb(69 48 0 / 0.12); }
+
+/* Rows of figures. Each row is a line on phones and on wide screens alike. */
+.iv-rows > li, .iv-rows > a { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; padding: 10px 0; border-top: 1px solid var(--line); }
+.iv-rows > :last-child { border-bottom: 1px solid var(--line); }
+.iv-rows small { display: block; font-size: 0.9375rem; line-height: 1.35; color: var(--quiet); }
+.iv-rows b { font-weight: 500; }
+
+/* Fields */
+.iv-field { display: grid; gap: 8px; font-weight: 500; }
+.iv-input, .iv-select, .iv-textarea { width: 100%; min-height: 52px; padding: 0 16px; border: 0; border-radius: var(--r); background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--line); font-weight: 400; }
+.iv-textarea { min-height: 128px; padding-block: 14px; resize: vertical; }
+.iv-input:focus-visible, .iv-select:focus-visible, .iv-textarea:focus-visible { outline-offset: 0; }
+.iv-select { -webkit-appearance: none; appearance: none; padding-right: 44px; font-weight: 500; text-overflow: ellipsis; background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 4' shape-rendering='crispEdges'%3E%3Cpath fill='%23101113' d='M0 0h1v1H0zM1 1h1v1H1zM2 2h1v1H2zM3 3h1v1H3zM4 2h1v1H4zM5 1h1v1H5zM6 0h1v1H6z'/%3E%3C/svg%3E") no-repeat right 16px center / 14px 8px; }
+
+/* The account and notification sheets */
+.iv-me { display: grid; gap: 6px; }
+.iv-me strong { font: 500 1.75rem/1.1 var(--display); letter-spacing: -0.045em; overflow-wrap: anywhere; }
+.iv-me__wallet { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; padding: 8px 8px 8px 16px; border-radius: var(--r); background: var(--surface); }
+.iv-me code { font: 400 0.875rem/1.4 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+.iv-me .chip { flex: none; }
+.iv-menu li { border-top: 1px solid var(--line); }
+.iv-menu li:last-child { border-bottom: 1px solid var(--line); }
+.iv-menu a { display: flex; align-items: center; gap: 16px; min-height: 58px; font-weight: 500; font-size: 1.125rem; }
+.iv-menu .pixel { width: 20px; height: 20px; }
+.iv-menu b, .iv-menu .iv-tag { margin-left: auto; }
+.iv-menu b { font-weight: 500; font-size: 0.9375rem; color: #006fd0; }
+.iv-notices li { position: relative; padding: 14px 0; border-top: 1px solid var(--line); line-height: 1.4; }
+.iv-notices li:last-child { border-bottom: 1px solid var(--line); }
+.iv-notices a { display: block; font-weight: 500; }
+.iv-notices a::after { content: ""; position: absolute; inset: 0; }
+.iv-notices .is-new a::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 10px; background: var(--blue); }
+.iv-notices p { margin-top: 2px; font-size: 0.9375rem; color: var(--quiet); }
+.iv-notices .iv-text-link { position: relative; z-index: 1; margin-block: 0 -8px; font-size: 0.9375rem; }
+
+/* Opening, and a session that has ended */
+.iv-opening { display: grid; align-content: center; justify-items: start; gap: 18px; min-height: 100svh; padding: 32px var(--edge); }
+.iv-opening .blocks { width: min(56vw, 240px); margin-bottom: 12px; }
+.iv-opening .waiting { display: flex; align-items: center; gap: 12px; font-weight: 500; }
+
+/* One message at a time, above the dock. A phone's sheet keeps its buttons at the foot, so there it comes in at the top. */
+.action-toast { position: fixed; z-index: 60; left: 50%; bottom: calc(var(--dock) + max(20px, env(safe-area-inset-bottom))); display: flex; align-items: flex-start; gap: 12px; width: min(100% - 24px, 420px); max-height: 60dvh; overflow-y: auto; padding: 12px 6px 14px 16px; border-radius: 8px; background: var(--ink); color: #fff; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12), 0 16px 32px -14px rgb(16 17 19 / 0.55); transform: translateX(-50%); animation: toast 0.45s var(--ease); font-size: 0.9375rem; line-height: 1.4; text-align: left; }
+@keyframes toast { from { opacity: 0; transform: translate(-50%, 24px); } }
+.action-toast > div { flex: 1; min-width: 0; padding-block: 2px; }
+.action-toast strong { display: block; font-weight: 500; }
+.action-toast p { color: #c9ccd2; overflow-wrap: anywhere; }
+.action-toast-icon { display: grid; place-items: center; flex: none; width: 24px; height: 24px; margin-top: 1px; border-radius: 3px; background: var(--blue); font-weight: 500; }
+.action-toast-success .action-toast-icon { background: #0d7f4e; }
+.action-toast-error .action-toast-icon { background: #c8371f; }
+.action-toast button { flex: none; width: 44px; height: 44px; margin: -6px 0; font-size: 1.375rem; line-height: 1; }
+.action-toast :focus-visible { outline-color: #fff; outline-offset: -4px; }
+dialog .action-toast { top: max(12px, env(safe-area-inset-top)); bottom: auto; animation-name: toast-top; }
+@keyframes toast-top { from { opacity: 0; transform: translate(-50%, -24px); } }
+
+@media (max-width: 1119px) {
+  /* On phones and tablets the header takes the colour of the band below it. */
+  .invest[data-tone] .iv-header .logo { color: #fff; }
+  .invest[data-tone] .iv-header .logo svg { fill: #fff; }
+  .invest[data-tone] .iv-header :focus-visible { outline-color: #fff; }
+  .invest[data-tone="blue"] .iv-notification { background: var(--ink); color: #fff; }
+  .invest[data-tone="ink"] .iv-notification { background: #2a2c31; color: #fff; }
+  .invest[data-tone] .iv-notification i { box-shadow: 0 0 0 2px var(--ink); }
+}
+
+/* Wider than a phone, but too narrow for the whole navigation: the dock stays. */
+@media (min-width: 900px) and (max-width: 1119px) {
+  .invest, .action-toast { --dock: calc(72px + max(12px, env(safe-area-inset-bottom))); }
+  .dock.dock--app { display: block; }
+}
+@media (min-width: 700px) {
+  .iv-heading { grid-template-columns: 1fr auto; align-items: end; }
+  .iv-heading .iv-network { grid-column: 1 / -1; }
+  .iv-heading__actions { display: flex; gap: 8px; }
+  .iv-figure { font-size: min(7rem, calc((100vw - 2 * var(--edge) - 5rem) / (var(--n) * 0.54))); }
+  .iv-figure small { font-size: 1.5rem; }
+  .iv-card { padding: 28px; }
+}
+@media (min-width: 900px) {
+  :where(.invest) h2 { font-size: 2.25rem; }
+  .iv-content { gap: 72px; padding-top: 48px; }
+  .iv-heading .title { font-size: clamp(3rem, 4.8vw, 5rem); }
+}
+@media (min-width: 1120px) {
+  .iv-header { position: sticky; top: 0; justify-content: flex-start; gap: 8px; min-height: 76px; padding-block: 12px; background: var(--canvas); }
+  .iv-header nav { display: flex; gap: 2px; margin-inline: auto 12px; }
+  .iv-header nav a { position: relative; display: inline-flex; align-items: center; min-height: 44px; padding: 0 clamp(8px, 0.9vw, 14px); font-weight: 500; font-size: 1rem; white-space: nowrap; }
+  .iv-header nav a::after { content: ""; position: absolute; left: clamp(8px, 0.9vw, 14px); bottom: 4px; width: 8px; height: 8px; background: var(--blue); transform: scale(0); transform-origin: 0 100%; transition: transform 0.3s var(--ease); }
+  .iv-header nav a[aria-current]::after { transform: none; }
+  .iv-header .logo { font-size: 1.25rem; }
+  .iv-notification { width: 48px; height: 48px; }
+  .iv-account { display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 14px 0 6px; border-radius: var(--r); background: var(--fill); font-size: 0.9375rem; font-weight: 500; line-height: 1.2; text-align: left; transition: background-color 0.2s; }
+  .iv-account:hover { background: #dfdfd6; }
+  .iv-account b { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 3px; background: var(--ink); color: #fff; font-weight: 500; font-size: 0.875rem; }
+  .iv-account span { max-width: 11em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .iv-account small { display: block; font-size: 0.8125rem; font-weight: 400; color: var(--quiet); }
+  .iv-menu__page { display: none; }
+  .iv-heading { padding-top: 40px; }
+  .iv-hero { padding: 56px 0 64px; }
+  .iv-page { padding-bottom: 120px; }
+  .action-toast { left: auto; right: 32px; bottom: 32px; transform: none; }
+  dialog .action-toast { inset: auto auto 32px 32px; animation-name: toast; }
+  @keyframes toast { from { opacity: 0; transform: translateY(24px); } }
+}
+@media (min-width: 1120px) and (max-width: 1279px) { .iv-account span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); } .iv-account { padding-right: 6px; } }

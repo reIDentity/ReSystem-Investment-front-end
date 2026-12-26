@@ -12,6 +12,26 @@ This matrix first shipped with a657387. The current continuation records actual 
 
 The user instructed “do not ever change UI.” Preserve the approved Figma hierarchy, spacing, typography, assets, controls and responsive layout, with the accepted blue/white branding. Bind real data into those slots; an unavailable value stays unavailable. A reference sample is never authority to invent money, identities, history or transaction success. The repository [AGENTS.md](../../AGENTS.md) records this constraint.
 
+## 25 December 2026 update — the blocks design
+
+The product owner replaced the design of the public site and asked for the dashboard to follow it (see `AGENTS.md` and `docs/design/BLOCKS.md`). Routes, server code, API calls and permissions are unchanged. The table maps each route to its new component; the older tables below describe the design it replaced.
+
+| Route | Component |
+| --- | --- |
+| `/` | `src/components/site/`: `Hero`, `Products`, `Ownership`, `Revenue`, `Calculator`, `Closing`, and the project, connect and invest sheets |
+| `/projects/[slug]` | `site/ProjectPage.tsx`, `project/ProjectDetail.tsx` |
+| `/invest` | `invest/SignIn.tsx`, `invest/ReidDeviceSignIn.tsx` |
+| `/invest/*` frame | `invest/Shell.tsx`: header, dock on phones and tablets, account and notification sheets |
+| `/invest/home` | `invest/Home.tsx`, `invest/NetworkTowers.tsx` |
+| `/invest/explore` | `invest/Explore.tsx` |
+| `/invest/products/[slug]` | `invest/Product.tsx`, `invest/Checkout.tsx`, `invest/Review.tsx` |
+| `/invest/earnings` | `invest/Earnings.tsx`, `invest/Review.tsx` |
+| `/invest/wallet`, `/invest/withdraw`, `/invest/marketplace` | `invest/Wallet.tsx` |
+| `/invest/deposit` | `invest/Deposit.tsx` |
+| `/invest/activity` | `invest/Activity.tsx` |
+| `/invest/referrals` | `invest/Referrals.tsx` |
+| `/invest/support`, `/invest/notifications` | `invest/Support.tsx`, `invest/Notifications.tsx` |
+
 ## 7 December 2026 update — approved usability items Q1–Q24 and L2–L6
 
 Branch `feat/investor-ux-approved` applies the approved audit items (see `AGENTS.md`). The multichain screens changed as follows, using existing slots and styles. Source and fixture tests only; no browser or funded check is claimed.

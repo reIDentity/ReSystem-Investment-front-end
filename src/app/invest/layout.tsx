@@ -1,36 +1,18 @@
 import type { Metadata } from "next";
-import localFont from "next/font/local";
-import "./investor.css";
-import "./motion.css";
-import "@/components/action-feedback.css";
-
-const display = localFont({
-  src: [
-    { path: "../fonts/Space-Grotesk-latin.woff2", weight: "500", style: "normal" },
-    { path: "../fonts/Space-Grotesk-latin.woff2", weight: "600", style: "normal" },
-    { path: "../fonts/Space-Grotesk-latin.woff2", weight: "700", style: "normal" },
-  ],
-  variable: "--font-invest-display",
-  display: "swap",
-  preload: true,
-  adjustFontFallback: false,
-  fallback: ["Space Grotesk Fallback"],
-});
-const mono = localFont({
-  src: [
-    { path: "../fonts/JetBrains-Mono-latin.woff2", weight: "400", style: "normal" },
-    { path: "../fonts/JetBrains-Mono-latin.woff2", weight: "500", style: "normal" },
-    { path: "../fonts/JetBrains-Mono-latin.woff2", weight: "700", style: "normal" },
-  ],
-  variable: "--font-invest-mono",
-  display: "swap",
-  preload: true,
-  adjustFontFallback: false,
-  fallback: ["JetBrains Mono Fallback"],
-});
+import type { ReactNode } from "react";
+import "@/styles/invest/shell.css";
+import "@/styles/invest/home.css";
+import "@/styles/invest/activity.css";
+import "@/styles/invest/product.css";
+import "@/styles/invest/review.css";
+import "@/styles/invest/notifications.css";
+import "@/styles/invest/support.css";
+import "@/styles/invest/referrals.css";
+import "@/styles/invest/explore.css";
+import "@/styles/invest/deposit.css";
+import "@/styles/invest/wallet.css";
+import "@/styles/invest/earnings.css";
 
 export const metadata: Metadata = { title: "Investor app — reSystem Investment", description: "Connect with reID to access reSystem Investment." };
 
-export default function InvestorLayout({ children }: { children: React.ReactNode }) {
-  return <div className={`${display.variable} ${mono.variable}`}>{children}</div>;
-}
+export default function InvestLayout({ children }: { children: ReactNode }) { return children; }

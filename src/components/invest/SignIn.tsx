@@ -1,12 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { ActionFeedbackProvider, useActionError, useFeedbackMessage } from "../ActionFeedback";
-import { useRef, useState, type FormEvent } from "react";
-import { ReidDeviceSignIn } from "./ReidDeviceSignIn";
-import { deviceRequest, validDeviceSignIn, type DeviceSignIn } from "@/lib/reid/device";
-import { InvestorLogo } from "./InvestorUI";
-import "./SignIn.css";
+import { ActionFeedbackProvider, useFeedbackMessage } from "../ActionFeedback";
+import { Blocks } from "../blocks/Blocks";
+import { Logo } from "../blocks/Logo";
+import { ReidSignIn } from "../site/ReidSignIn";
+import { REID_STEPS } from "@/lib/site-content";
 
 const errors: Record<string, string> = {
   not_configured: "reID sign-in is being configured. Please try again shortly.",
@@ -18,30 +17,27 @@ const errors: Record<string, string> = {
   sign_in_failed: "We couldn’t complete reID sign-in. Please try again.",
 };
 
-function SignInForm({ error, next = "/invest/home", mobileConnect = false, linkOrigin = "https://app.reidentity.net" }: { error?: string; next?: string; mobileConnect?: boolean; linkOrigin?: string }) {
-  const [connecting, setConnecting] = useState(false);
-  const starting = useRef(false);
-  const [device, setDevice] = useState<{ authorization: DeviceSignIn; csrfToken: string } | null>(null);
-  const [, setDeviceError] = useActionError();
-  useFeedbackMessage(error ? errors[error] || errors.sign_in_failed : "");
-  async function connect(event: FormEvent<HTMLFormElement>) {
-    if (!mobileConnect || window.matchMedia?.("(pointer: coarse)").matches) { setConnecting(true); return; }
-    event.preventDefault(); if (starting.current) return;
-    starting.current = true;
-    setConnecting(true); setDeviceError("");
-    try {
-      const session = await deviceRequest<{ csrfToken: string }>("GET", "auth/session");
-      if (typeof session.csrfToken !== "string" || !session.csrfToken) throw new Error("Refresh this page before signing in.");
-      const authorization = await deviceRequest<DeviceSignIn>("POST", "auth/reid/device", session.csrfToken);
-      if (!validDeviceSignIn(authorization, linkOrigin)) throw new Error("The mobile sign-in code could not be verified. Please try again.");
-      setDevice({ authorization, csrfToken: session.csrfToken });
-    } catch (problem) { setDeviceError(problem instanceof Error ? problem.message : "Mobile sign-in is unavailable. Please try again."); }
-    finally { starting.current = false; setConnecting(false); }
-  }
-  return <main className="investor-app iv-signin-page iv-auth-screen"><div className="iv-signin-card">
-    <section className="iv-signin-story"><Link className="iv-back-site" href="/">← Back to website</Link><InvestorLogo light /><div className="iv-signin-story-copy"><h1>Own a share of every product you believe in.</h1><p>Buy shares in published projects, follow their revenue on-chain, and claim your earnings.</p><div className="iv-signin-stats">{["Products", "Monthly revenue", "Target yield"].map(label => <div key={label}><strong aria-label={`${label} unavailable`}>—</strong><span>{label}</span></div>)}</div></div></section>
-    <section className="iv-signin-form"><div><h2>Sign in</h2><p className="iv-muted">Use your reID to access your investor dashboard.</p><form action="/api/auth/reid/start" method="get" onSubmit={event => void connect(event)}><input type="hidden" name="next" value={next} /><button disabled={connecting} className="iv-button iv-primary iv-signin-continue">{connecting ? "Connecting to reID…" : "Continue with reID"}</button></form><ol className="iv-signin-steps"><li><span>1</span>Continue with reID to use the reID app or your email.</li><li><span>2</span>Review and approve profile and wallet access in the reID app or your browser.</li></ol><p className="iv-signin-create">No reID yet? Create one in the reID mobile app</p><p className="iv-signin-protected">Protected by reID. Desert Tech Cloud Services LLC, Dubai.</p></div></section>
-  </div>{device ? <ReidDeviceSignIn {...device} next={next} onClose={() => setDevice(null)} /> : null}</main>;
+function SignInForm({ error, next = "/invest/home", mobileConnect = false, linkOrigin }: { error?: string; next?: string; mobileConnect?: boolean; linkOrigin?: string }) {
+  // The word comes from the address, so only the ones listed above count.
+  useFeedbackMessage(!error ? "" : Object.hasOwn(errors, error) ? errors[error] : errors.sign_in_failed);
+  return (
+    <main className="signin">
+      <header className="signin__top top--clear on-blue">
+        <Link href="/" aria-label="reSystem Investment home"><Logo /></Link>
+        <Link className="back" href="/">Back<span> to website</span></Link>
+      </header>
+      <div className="signin__art"><Blocks shape="key" yaw={28} pitch={25} /></div>
+      <section className="signin__panel">
+        <div>
+          <h1 className="title">Sign in</h1>
+          <p className="lead">Use your reID to see your shares, the revenue allocated to you, and what you can claim.</p>
+          <ReidSignIn next={next} mobileConnect={mobileConnect} linkOrigin={linkOrigin} />
+          <ol className="mini-steps">{REID_STEPS.map(step => <li key={step}>{step}</li>)}</ol>
+          <p className="fine">No reID yet? Create one in the reID mobile app. Protected by reID. Desert Tech Cloud Services LLC, Dubai.</p>
+        </div>
+      </section>
+    </main>
+  );
 }
 
 export function InvestorSignIn(props: Parameters<typeof SignInForm>[0]) { return <ActionFeedbackProvider><SignInForm {...props} /></ActionFeedbackProvider>; }

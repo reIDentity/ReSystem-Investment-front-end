@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import { clientRenderer } from './client-renderer.mjs';
 import { revenueSeries } from './revenue-fixtures.mjs';
 import React from 'react';
-import * as ReactDOM from 'react-dom';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { JSDOM } from 'jsdom';
 
 const { publishedLandingProject, landingProjectStats } = clientRenderer().load('src/lib/platform/landing-project.ts');
 const id = 'd306fba1-1194-4791-9c96-73dc1ecac5b1';
@@ -150,18 +150,28 @@ test('monthly revenue requires complete fresh canonical history, preserves verif
 
 test('actual landing card renders the shared verified snapshot and removes unavailable financial fields', () => {
   const { verifiedLandingProject } = clientRenderer().load('src/lib/platform/landing-data.ts');
-  const renderer = clientRenderer({
-    'react-dom': ReactDOM,
-    'next/image': { __esModule: true, default: ({ src, alt }) => React.createElement('img', { src, alt }) },
-  }, { 'src/components/Products.tsx': ['ProductCard'] });
-  const { ProductCard } = renderer.load('src/components/Products.tsx');
-  const render = row => renderToStaticMarkup(React.createElement(ProductCard, { row }));
-  const series = revenueSeries();
-  const live = render(verifiedLandingProject(project(), chain(), { series }, Date.parse(series.asOf)));
-  assert.ok(live.includes('/projects/infra-global')); assert.ok(live.includes('12.34%')); assert.ok(live.includes('6.50%')); assert.ok(!live.includes('11.2k')); assert.ok(!live.includes('37%'));
-  const unavailable = render(verifiedLandingProject(project(), null, null, Date.parse(series.asOf)));
-  assert.ok(unavailable.includes('/projects/infra-global')); assert.ok(!unavailable.includes('12.34%')); assert.ok(!unavailable.includes('6.50%'));
-  assert.equal((unavailable.match(/aria-label="Unavailable"/g) || []).length, 3);
+  const series = revenueSeries(), now = Date.parse(series.asOf);
+  /** The card on the landing page, and the details it opens. */
+  const render = row => {
+    const landing = { projects: [row], fetchedAt: now, loading: false, error: false, retry() {} };
+    const { load } = clientRenderer({ './LandingData': { useLanding: () => landing } });
+    const { SiteProvider } = load('src/components/site/SiteProvider.tsx'), { Products } = load('src/components/site/sections/Products.tsx');
+    const { document } = new JSDOM(renderToStaticMarkup(React.createElement(SiteProvider, null, React.createElement(Products)))).window;
+    return { card: document.querySelector('article'), details: document.querySelector('dialog') };
+  };
+  const unknown = node => node.querySelectorAll('[aria-label="Unavailable"]').length;
+
+  const live = render(verifiedLandingProject(project(), chain(), { series }, now));
+  assert.equal(live.card.querySelector('a').getAttribute('href'), '/projects/infra-global');
+  assert.match(live.card.textContent, /6\.50% a year, not guaranteed/); assert.equal(unknown(live.card), 0);
+  assert.match(live.details.textContent, /Already issued1,234 shares12\.34%/);
+  assert.doesNotMatch(live.card.textContent + live.details.textContent, /11\.2k|37%/);
+
+  const unavailable = render(verifiedLandingProject(project(), null, null, now));
+  assert.equal(unavailable.card.querySelector('a').getAttribute('href'), '/projects/infra-global');
+  for (const part of [unavailable.card, unavailable.details]) { assert.doesNotMatch(part.textContent, /12\.34%|6\.50%|1,234|\$/); assert.ok(unknown(part) > 0); }
+  assert.match(unavailable.details.textContent, /The share count could not be read right now/);
+  assert.equal(unavailable.card.querySelector('button').textContent, 'See INFRA Global');
 });
 
 test('every multichain project gets a sale stage: not started, pre-sale, public, sold out or closed', () => {

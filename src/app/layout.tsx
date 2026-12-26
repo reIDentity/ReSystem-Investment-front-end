@@ -1,48 +1,14 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { SHARE_DESCRIPTION, SITE_ORIGIN, shareOpenGraph, shareTwitter } from "@/lib/share-metadata";
-import "./globals.css";
-import "./design.css";
 import "./fonts/fallbacks.css";
+import "../styles/base.css";
+import "../styles/chrome.css";
+import "../styles/hero.css";
+import "../styles/sections.css";
 
-const plex = localFont({
-  src: [
-    { path: "./fonts/IBM-Plex-Sans-latin.woff2", weight: "400", style: "normal" },
-    { path: "./fonts/IBM-Plex-Sans-latin.woff2", weight: "500", style: "normal" },
-    { path: "./fonts/IBM-Plex-Sans-latin.woff2", weight: "600", style: "normal" },
-    { path: "./fonts/IBM-Plex-Sans-latin.woff2", weight: "700", style: "normal" },
-  ],
-  variable: "--font-plex",
-  display: "swap",
-  preload: true,
-  adjustFontFallback: false,
-  fallback: ["IBM Plex Sans Fallback"],
-  declarations: [{ prop: "font-stretch", value: "100%" }],
-});
-
-const jakarta = localFont({
-  src: [
-    { path: "./fonts/Plus-Jakarta-Sans-latin.woff2", weight: "400", style: "normal" },
-    { path: "./fonts/Plus-Jakarta-Sans-latin.woff2", weight: "500", style: "normal" },
-    { path: "./fonts/Plus-Jakarta-Sans-latin.woff2", weight: "600", style: "normal" },
-    { path: "./fonts/Plus-Jakarta-Sans-latin.woff2", weight: "700", style: "normal" },
-    { path: "./fonts/Plus-Jakarta-Sans-latin.woff2", weight: "800", style: "normal" },
-  ],
-  variable: "--font-jakarta",
-  display: "swap",
-  preload: true,
-  adjustFontFallback: false,
-  fallback: ["Plus Jakarta Sans Fallback"],
-});
-
-const montserrat = localFont({
-  src: [{ path: "./fonts/Montserrat-latin.woff2", weight: "700", style: "normal" }],
-  variable: "--font-montserrat",
-  display: "swap",
-  preload: true,
-  adjustFontFallback: false,
-  fallback: ["Montserrat Fallback"],
-});
+const grotesk = localFont({ src: "./fonts/Space-Grotesk-latin.woff2", weight: "500", style: "normal", variable: "--font-display", display: "swap", adjustFontFallback: false, fallback: ["Space Grotesk Fallback"] });
+const geist = localFont({ src: "./fonts/Geist-latin.woff2", weight: "400 500", style: "normal", variable: "--font-text", display: "swap", adjustFontFallback: false, fallback: ["Geist Fallback"] });
 
 // Canonical and og:url belong to each page: set here, every child would inherit the home URL.
 export const metadata: Metadata = {
@@ -53,15 +19,12 @@ export const metadata: Metadata = {
   twitter: shareTwitter,
 };
 
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#0091ff" };
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" data-scroll-behavior="smooth" className={`${plex.variable} ${jakarta.variable} ${montserrat.variable}`}>
-      <body>
-        <noscript>
-          <style>{`[data-reveal],[data-cascade]{opacity:1!important;transform:none!important;clip-path:none!important}`}</style>
-        </noscript>
-        {children}
-      </body>
+    <html lang="en" data-scroll-behavior="smooth" className={`${grotesk.variable} ${geist.variable}`}>
+      <body>{children}</body>
     </html>
   );
 }

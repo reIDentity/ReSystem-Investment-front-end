@@ -5,12 +5,23 @@ const validAtomic = (v: string | null | undefined): v is string => typeof v === 
 const PHASE_STATUS: Record<string, SalePhase["status"]> = { DRAFT: "Draft", ACTIVE: "Active", CLOSED: "Closed" };
 type SupplyPhase = ProjectSupplyResponse["phases"][number];
 const seconds = (value: string | null) => (value ? String(Math.floor(Date.parse(value) / 1000)) : "0");
-export const isOpen = (phase: SupplyPhase, now: number) =>
+const hasEnded = (phase: SupplyPhase, now: number) => Boolean(phase.endsAt) && Date.parse(phase.endsAt!) <= now;
+/** Switched on, started and not ended, whether or not shares are left in it. A date that cannot be read does not count as open. */
+const isRunning = (phase: SupplyPhase, now: number) =>
   phase.status === "ACTIVE" &&
   (!phase.startsAt || Date.parse(phase.startsAt) <= now) &&
-  (!phase.endsAt || Date.parse(phase.endsAt) > now) &&
-  validAtomic(phase.available) &&
-  BigInt(phase.available) > 0n;
+  (!phase.endsAt || Date.parse(phase.endsAt) > now);
+export const isOpen = (phase: SupplyPhase, now: number) => isRunning(phase, now) && validAtomic(phase.available) && BigInt(phase.available) > 0n;
+
+/**
+ * The phase the platform sells from. An early-access phase and a public one can run at the same time, and then
+ * every purchase comes out of the public one. While none runs, it is the one that comes next.
+ */
+export function currentPhase(supply: ProjectSupplyResponse, now: number): SupplyPhase | undefined {
+  const active = supply.phases.filter((phase) => phase.status === "ACTIVE");
+  const running = active.filter((phase) => isRunning(phase, now));
+  return running.find((phase) => !phase.whitelist) ?? running[0] ?? active.find((phase) => !hasEnded(phase, now)) ?? active[0];
+}
 
 export function salePhase(phase: SupplyPhase, now: number): SalePhase {
   return {
@@ -106,9 +117,20 @@ export function multichainNetworks(supply: ProjectSupplyResponse, chains: Chains
 }
 
 export function multichainSaleLimit(supply: ProjectSupplyResponse, now: number) {
-  const current = supply.phases.find((phase) => phase.status === "ACTIVE");
+  const current = currentPhase(supply, now);
   const open = supply.chains.some((chain) => chain.status === "DEPLOYED" && chain.saleOpen === true);
   return { current, limit: current && open && isOpen(current, now) ? BigInt(current.available) : 0n };
+}
+
+export type PhaseState = "open" | "sold_out" | "paused" | "closed" | "not_open";
+export const PHASE_STATE_LABELS: Record<PhaseState, string> = { open: "Open now", sold_out: "Sold out", paused: "Paused", closed: "Closed", not_open: "Not open yet" };
+/** One phase in words. `selling`: at least one network has its sale switched on. */
+export function phaseState(phase: SupplyPhase, now: number, selling: boolean): PhaseState {
+  if (selling && isOpen(phase, now)) return "open";
+  if (phase.status === "PAUSED") return "paused";
+  if (validAtomic(phase.available) && BigInt(phase.available) === 0n && phase.status !== "DRAFT") return "sold_out";
+  if (phase.status === "CLOSED" || hasEnded(phase, now)) return "closed";
+  return "not_open";
 }
 
 export type SaleStage = "not_started" | "presale" | "public" | "sold_out" | "closed";
@@ -121,7 +143,7 @@ export const SALE_STAGE_LABELS: Record<SaleStage, string> = {
 };
 
 export function saleStage(supply: ProjectSupplyResponse, now: number): SaleStage {
-  const current = supply.phases.find((phase) => phase.status === "ACTIVE");
+  const current = currentPhase(supply, now);
   const open = supply.chains.some((chain) => chain.status === "DEPLOYED" && chain.saleOpen === true);
   const started = supply.phases.some((phase) => phase.status === "CLOSED") || BigInt(supply.sold) > 0n;
   if (current) {

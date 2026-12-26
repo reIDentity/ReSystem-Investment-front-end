@@ -72,23 +72,46 @@ test('public fan-out is bounded to three project workers and never reads persona
   }, () => now);
   assert.ok(peak <= 6); assert.ok(peak > 2);
 });
+/** The real public page around one shared snapshot. Only the browser's own refresh is replaced. */
+function landingPage(projects) {
+  const landing = { projects, totals: landingTotals(projects), fetchedAt: now, loading: false, error: false, retry() {} };
+  const { load } = clientRenderer({ './LandingData': { useLanding: () => landing } });
+  const site = (file, ...names) => names.map(name => load(`src/components/site/${file}.tsx`)[name]);
+  const parts = [...site('Chrome', 'Chrome'), ...site('hero/Hero', 'Hero'), ...site('sections/Products', 'Products'), ...site('sections/Ownership', 'Ownership'), ...site('sections/Revenue', 'Revenue'), ...site('sections/Calculator', 'Calculator'), ...site('sections/Closing', 'HowItWorks', 'Questions', 'Account')];
+  const [SiteProvider] = site('SiteProvider', 'SiteProvider');
+  return renderToStaticMarkup(React.createElement(SiteProvider, null, ...parts.map((Part, i) => React.createElement(Part, { key: i }))));
+}
+
 test('all landing modules render production markup from the same public snapshot; no fake feed, quotes or unpublished financial claims', () => {
-  const projects = [row()], totals = landingTotals(projects);
-  const context = { useLanding: () => ({ projects, totals, loading: false, error: false, retry() {} }) };
-  const renderer = clientRenderer({
-    './LandingData': context, '../LandingData': context,
-    'react-dom': {},
-    'next/image': { __esModule: true, default: ({ src, alt }) => React.createElement('img', { src, alt }) },
-  });
-  const text = [];
-  for (const name of ['Products', 'Calculator', 'MoneyFlow', 'Hero', 'Stats', 'Compare', 'Faq', 'CtaBanner']) {
-    const C = renderer.load(`src/components/${name}.tsx`)[name]; text.push(renderToStaticMarkup(React.createElement(C)));
-  }
-  const html = text.join('\n');
-  assert.match(html, /0\.001/); assert.match(html, /105\.00/); assert.match(html, /uat.scan.infraworld.org\/tx\/0x8{64}/);
-  assert.doesNotMatch(html.replace(/<[^>]+>/g, ""), /\$2,000|\$353\.06|25 shares just claimed|Pre-Launch Price|Post-Launch Price|0\.50|0\.75|Illustrative example|Twelve products/);
-  assert.match(html, /Your share of the project/); assert.match(html, /New fractions earn only from future allocations/);
-  assert.match(html, /\/projects\/reid/);
+  const html = landingPage([row()]), text = html.replace(/<[^>]+>/g, '');
+  assert.match(text, /0\.001/); assert.match(text, /105\.00/); assert.match(html, /href="https:\/\/uat\.scan\.infraworld\.org\/tx\/0x8{64}"/);
+  assert.doesNotMatch(text, /\$2,000|\$353\.06|25 shares just claimed|Pre-Launch Price|Post-Launch Price|0\.50|0\.75|Illustrative example|Twelve products/);
+  assert.match(text, /Your part of reID/); assert.match(text, /New shares earn only from future deposits/);
+  assert.match(html, /href="\/projects\/reid"/);
+  // The only made-up numbers on the page are in the worked example, which says so.
+  assert.match(text, /Try it with example numbers\.[\s\S]*You could claim[\s\S]*Example only\. Deposits aren’t scheduled or guaranteed/);
+});
+
+test('without a verified read the landing page shows no amount at all, except in the worked example', () => {
+  const html = landingPage([verifiedLandingProject(project(), null, null, now)]);
+  const example = html.slice(html.indexOf('<div class="split">'), html.indexOf('</section>', html.indexOf('<div class="split">')));
+  const text = html.replace(example, '').replace(/<[^>]+>/g, ' ');
+  assert.match(example, /Example only\./);
+  assert.doesNotMatch(text, /\$\s?\d/); // no revenue, not even a zero
+  assert.doesNotMatch(text, /\d[\d,]* shares left|Shares start at|The lowest order open right now/);
+  assert.match(html, /aria-label="Unavailable"/);
+});
+
+test('an INFRA project says in words whether its sale is open, links every deposit and keeps its published contract', () => {
+  const contract = `0x${'3'.repeat(40)}`, link = `https://uat.scan.infraworld.org/address/${contract}`;
+  const open = row();
+  assert.equal(open.stats.stage, 'Public sale open'); assert.equal(open.payments[0].url, `https://uat.scan.infraworld.org/tx/0x${'8'.repeat(64)}`);
+  assert.deepEqual({ ...open.networks[0] }, { chainId: 15324, name: 'INFRA', contract, explorerUrl: link, open: true, funded: 105000000n });
+  const paused = row(project(), chain({ purchasePaused: true }));
+  assert.equal(paused.stats.stage, 'Sales closed'); assert.equal(paused.networks[0].open, false);
+  // A failed read is not a closed sale, and it does not take the published contract away.
+  const unread = row(project(), null, null);
+  assert.equal(unread.stats.stage, null); assert.equal(unread.networks[0].contract, contract); assert.equal(unread.networks[0].open, false); assert.equal(unread.networks[0].funded, null);
 });
 
 test('public transport makes one credential-free snapshot request, rejects redirects/errors and caps streamed response bytes', async () => {

@@ -1,0 +1,106 @@
+/* Deposit: what to add, which network, and the address to send to. */
+.iv-dep, .iv-dep__ask { display: grid; grid-template-columns: minmax(0, 1fr); gap: 44px; }
+.iv-dep__ask .iv-heading { margin-bottom: -12px; }
+.iv-dep__ask > section { min-width: 0; padding-inline: var(--edge); }
+/* A step's number is as tall as the two lines of text beside it. */
+.iv-dep h2 { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: last baseline; column-gap: 14px; margin-bottom: 18px; }
+.iv-dep h2::before { content: attr(data-step); font-size: 4.5rem; line-height: 0.76; letter-spacing: -0.06em; }
+.iv-dep .segmented + p { margin-top: 12px; color: var(--quiet); }
+
+/* Networks. What is already there stands at the end of the row where there is room for it. */
+.iv-dep__networks { container-type: inline-size; }
+.iv-dep__networks label { display: grid; grid-template: "radio name there" auto "radio kind there" auto "radio rule there" auto / 20px minmax(0, 1fr) minmax(0, auto); align-items: baseline; gap: 2px 0; padding: 14px 16px; }
+.iv-dep__networks input { grid-area: radio; align-self: start; margin-top: 1px; }
+.iv-dep__networks strong { grid-area: name; margin-left: 14px; font: 500 1.25rem/1.15 var(--display); letter-spacing: -0.035em; }
+/* Two facts on one line. When the second moves down, its dot falls outside the box and is cut off. */
+.iv-dep__networks span:not(.iv-tag) { grid-area: kind; display: flex; flex-wrap: wrap; column-gap: 0.9rem; margin-left: 14px; overflow: hidden; }
+.iv-dep__networks small { min-width: 0; line-height: 1.35; }
+.iv-dep__there { position: relative; }
+.iv-dep__there::before { content: "·"; position: absolute; left: -0.55rem; }
+.iv-dep__there b { font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
+.iv-dep__networks .iv-dep__rule { grid-area: rule; margin-left: 14px; }
+.iv-dep__networks .iv-tag { grid-area: there; align-self: center; margin-left: 12px; }
+@container (min-width: 440px) {
+  .iv-dep__networks label { padding: 16px 20px; }
+  .iv-dep__networks span:not(.iv-tag) { display: contents; }
+  .iv-dep__networks span small { grid-area: kind; margin-left: 14px; }
+  .iv-dep__networks .iv-dep__there { grid-area: there; display: grid; align-self: center; gap: 2px; margin-left: 16px; text-align: right; }
+  .iv-dep__there::before { content: none; }
+  .iv-dep__there b { font: 500 1.25rem/1.15 var(--display); letter-spacing: -0.035em; }
+}
+
+/* The address. On phones this step is a white band across the screen. */
+.iv-dep__send { container-type: inline-size; min-width: 0; padding: 30px var(--edge) 32px; background: var(--surface); }
+.iv-dep__send h2 { scroll-margin-top: 24px; }
+/* The coin and the rest of the sentence each stay whole, so a line never ends in the middle of "BEP-20". */
+.iv-dep__send h2 > span { font-size: min(1em, 8.9cqi); }
+.iv-dep__send h2 > span > span { display: inline-block; }
+/* Set by the width of the panel, so the longest name stays on one line and "testnet" on the next. */
+.iv-dep__send h2 strong { grid-column: 1 / -1; margin-top: 16px; font-size: min(5rem, 12.4cqi); font-weight: 500; line-height: 0.96; letter-spacing: -0.06em; animation: iv-dep-new 0.5s var(--ease); }
+.iv-dep__send strong span { display: block; color: var(--quiet); }
+.iv-dep__guide { margin: -2px 0 20px; font-weight: 500; text-wrap: pretty; }
+.iv-dep__to { display: grid; gap: 20px; }
+.iv-dep__code { --block: 8px; display: grid; align-items: end; justify-self: center; width: calc(29 * var(--block)); height: calc(29 * var(--block)); }
+/* The picture has a white margin of two blocks, which a saved code needs. Here the panel is that margin, so it is cut off. */
+.iv-dep__code img { width: calc(33 * var(--block)); max-width: none; height: auto; margin: calc(-2 * var(--block)); clip-path: inset(calc(2 * var(--block))); image-rendering: pixelated; animation: iv-dep-new 0.5s var(--ease); }
+.iv-dep__code p { color: var(--quiet); }
+/* As large as it can be while the longer kind of address still fits on two even lines. */
+.iv-dep__address { display: block; margin-bottom: 14px; font: 500 clamp(1rem, calc((100cqi - var(--beside, 0px)) / 16.1), 1.25rem)/1.45 ui-monospace, Consolas, monospace; text-wrap: balance; -webkit-user-select: all; user-select: all; }
+.iv-dep__address span { margin-right: 0.45em; }
+.iv-dep__to .note { margin-top: 8px; }
+/* As tall as the code that takes its place */
+.iv-dep__send > .iv-loading-state { align-items: flex-start; min-height: calc(29 * 8px); line-height: 1.2; }
+.iv-dep__none { display: grid; gap: 18px; }
+.iv-dep__none .btn { justify-self: start; }
+.iv-dep__none > p { font: 500 1.5rem/1.15 var(--display); letter-spacing: -0.04em; text-wrap: balance; }
+.iv-dep__live { display: grid; gap: 8px; margin-top: 22px; }
+.iv-dep__live .waiting { display: flex; align-items: baseline; gap: 12px; font-weight: 500; }
+
+/* Money has arrived */
+.iv-dep__got { display: grid; grid-template: "words art" auto "go go" auto / minmax(0, 1fr) 116px; gap: 18px 8px; margin-bottom: 6px; padding: 20px; border-radius: var(--r); background: #0d7f4e; color: #fff; }
+.iv-dep__got .blocks { grid-area: art; align-self: end; }
+.iv-dep__got .blocks__drawer { animation: iv-dep-fall 0.9s 0.25s cubic-bezier(0.5, 0, 0.3, 1) backwards; }
+.iv-dep__got strong { display: block; margin-block: 4px 8px; font: 500 2.25rem/0.98 var(--display); letter-spacing: -0.055em; text-wrap: balance; overflow-wrap: anywhere; }
+.iv-dep__got .btn { grid-area: go; background: #fff; color: var(--ink); }
+.iv-dep__got :focus-visible { outline-color: #fff; }
+
+/* The code and the address side by side, wherever the step has the room */
+@container (min-width: 480px) {
+  .iv-dep__to { --beside: 256px; grid-template-columns: auto minmax(0, 1fr); gap: 24px; }
+  .iv-dep__got { grid-template: "words art" auto "go art" auto / minmax(0, 1fr) 200px; gap: 20px 24px; padding: 28px; }
+  .iv-dep__got strong { font-size: 2.75rem; }
+}
+@container (min-width: 660px) { .iv-dep__to { gap: 32px; } .iv-dep__code { --block: 10px; } }
+
+/* What every network holds */
+.iv-dep + .iv-content { padding-top: 40px; }
+.iv-dep__money li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; padding: 14px 0; border-top: 1px solid var(--line); }
+.iv-dep__money li:last-child { border-bottom: 1px solid var(--line); }
+.iv-dep__money strong { font-weight: 500; }
+.iv-dep__money b { grid-area: 1 / 2; font: 500 1.25rem/1.2 var(--display); letter-spacing: -0.035em; text-align: right; }
+.iv-dep__money small, .iv-dep__money span { font-size: 0.9375rem; line-height: 1.35; color: var(--quiet); }
+.iv-dep__money span { grid-area: 2 / 2; text-align: right; }
+
+@media (min-width: 700px) {
+  .iv-dep__money { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 32px clamp(20px, 3vw, 48px); }
+  .iv-dep__money li, .iv-dep__money li:last-child { grid-template-columns: minmax(0, 1fr); align-content: start; padding: 18px 0 0; border-bottom: 0; }
+  .iv-dep__money b { grid-area: 3 / 1; margin-top: 14px; font-size: 2rem; letter-spacing: -0.05em; line-height: 1.05; text-align: left; overflow-wrap: anywhere; }
+  .iv-dep__money span { grid-area: 4 / 1; margin-top: 4px; text-align: left; }
+}
+/* Two columns: the questions under the title, and the answer beside them from the top of the page. */
+@media (min-width: 900px) {
+  .iv-dep { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); column-gap: clamp(40px, 5vw, 80px); width: 100%; max-width: 1600px; margin-inline: auto; padding-inline: var(--edge); }
+  .iv-dep__ask { gap: 56px; align-content: start; }
+  .iv-dep__ask .iv-heading, .iv-dep__ask > section { padding-inline: 0; }
+  .iv-dep h2 { grid-template-columns: 58px minmax(0, 1fr); margin-bottom: 22px; }
+  .iv-dep h2::before { font-size: 5.75rem; }
+  .iv-dep__send { align-self: start; margin-top: 84px; padding: 32px 36px 36px; border-radius: var(--r); }
+  .iv-dep + .iv-content { padding-top: 72px; }
+  .iv-dep__money b { font-size: 2.5rem; }
+}
+@media (min-width: 1120px) { .iv-dep__send { margin-top: 40px; } }
+/* In a window tall enough for all of it, the address stays while the networks are read. */
+@media (min-width: 1120px) and (min-height: 820px) { .iv-dep__send { position: sticky; top: 100px; } }
+
+@keyframes iv-dep-new { from { opacity: 0; transform: translateY(10px); } }
+@keyframes iv-dep-fall { from { transform: none; } }

@@ -1,0 +1,77 @@
+/* One project: what it is, the checkout, and everything there is to know about it. */
+.iv-product__head { width: 100%; max-width: 1600px; margin-inline: auto; padding: 72px var(--edge) 0; }
+.iv-product__crumb { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; }
+.iv-product__head .display { margin-top: 2px; overflow-wrap: anywhere; }
+.iv-product__state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 16px; font-weight: 500; }
+.iv-product__wait { width: 100%; max-width: 1600px; margin-inline: auto; padding: 24px var(--edge) 0; }
+.iv-product__wait:empty { display: none; }
+.iv-product__intro { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; width: 100%; max-width: 1600px; margin-inline: auto; padding: 22px var(--edge) 0; }
+.iv-product__intro .facts { margin-top: 20px; }
+.iv-product__cta { display: none; }
+.iv-content--alone { padding-top: 96px; }
+
+/* Checkout */
+.iv-buy { margin-top: 44px; padding-block: 34px 40px; background: var(--fill); scroll-margin-top: 0; }
+.iv-buy__grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; margin-top: 18px; }
+.iv-order { display: grid; grid-template: "total total" auto "step art" auto "chips chips" auto "error error" auto / auto minmax(0, 1fr); align-items: end; gap: 0 12px; padding: 18px; border-radius: var(--r); background: var(--surface); container-type: inline-size; }
+.iv-order__total { grid-area: total; min-width: 0; }
+.iv-order .iv-figure { font-size: min(4.5rem, calc((100cqi - 5rem) / (var(--n) * 0.56))); }
+.iv-order__total[aria-busy="true"] .iv-figure { opacity: 0.45; }
+.iv-order__total .fine { min-height: 1.45em; margin-top: 8px; }
+.iv-order .stepper { grid-area: step; }
+.iv-order__art.blocks { grid-area: art; justify-self: end; width: auto; max-width: 100%; height: 124px; margin-top: -4px; }
+.iv-order .chips { grid-area: chips; margin-top: 14px; }
+.iv-order .chip { flex: 1; }
+.chip:disabled { opacity: 0.4; cursor: default; }
+.iv-order__error { grid-area: error; margin-top: 14px; }
+
+.iv-pay { display: grid; gap: 14px; min-width: 0; }
+.iv-buy .segmented { background: #dcdcd3; }
+.iv-pay__networks > div { position: relative; }
+.iv-pay__networks label { min-height: 64px; line-height: 1.35; font-weight: 500; }
+.iv-pay__networks small { font-weight: 400; }
+.iv-pay__networks div:has(.chip) label { padding-right: 104px; }
+.iv-pay__networks .chip { position: absolute; top: 10px; right: 10px; }
+.iv-pay .facts { margin-top: 4px; }
+.iv-pay .facts .iv-text-link { min-height: 0; margin: 0 0 0 10px; color: #006fd0; }
+.iv-pay__code { justify-self: start; }
+.iv-pay__go { display: grid; gap: 12px; }
+.iv-pay__go .btn { padding-block: 0; line-height: 1.15; text-align: left; white-space: normal; }
+.iv-buy__soon { display: grid; gap: 20px; justify-items: start; margin-top: 8px; }
+
+/* Everything else about the project */
+.iv-product__detail { gap: 48px; width: 100%; max-width: 1600px; margin-inline: auto; padding: 44px var(--edge) 0; }
+.iv-product__detail > div { display: grid; gap: 40px; min-width: 0; }
+.iv-product__detail > .iv-product__revenue { gap: 14px; }
+.iv-yours__claim { display: flex; align-items: center; gap: 14px; text-align: right; }
+
+@media (min-width: 700px) {
+  .iv-product__intro { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; align-items: start; }
+  .iv-product__intro .detail__art { display: grid; align-items: center; min-height: 100%; }
+}
+@media (min-width: 900px) {
+  .iv-product__head { padding-top: 88px; }
+  .iv-product__intro { gap: clamp(48px, 6vw, 100px); padding-top: 34px; }
+  .iv-product__intro .detail__art { padding: 48px; }
+  .iv-product__intro .detail__art .blocks { height: clamp(240px, 26vw, 420px); }
+  .iv-product__intro .facts { margin-top: 32px; }
+  .iv-buy { margin-top: 72px; padding-block: 72px 80px; }
+  .iv-buy__grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: clamp(32px, 5vw, 80px); align-items: start; margin-top: 34px; }
+  .iv-order { grid-template: "total total" auto "art art" 1fr "step chips" auto "error error" auto / auto minmax(0, 1fr); padding: 32px; min-height: 560px; }
+  .iv-order .iv-figure { font-size: min(7rem, calc((100cqi - 5rem) / (var(--n) * 0.56))); }
+  .iv-order__art.blocks { justify-self: center; align-self: center; height: clamp(240px, 24vw, 340px); margin: 28px 0; }
+  .iv-order .chips { justify-self: end; margin-top: 0; }
+  .iv-order .chip { flex: none; min-width: 56px; min-height: 48px; }
+  .iv-order .stepper input { font-size: 2.25rem; }
+  .iv-pay { gap: 18px; }
+  .iv-buy--soon { padding-block: 48px; }
+  .iv-buy__soon { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .iv-buy__soon .note { grid-column: 1 / -1; }
+  .iv-product__detail { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 72px clamp(48px, 6vw, 100px); padding-top: 72px; align-items: start; }
+  .iv-yours { grid-column: 1 / -1; }
+}
+@media (min-width: 1120px) {
+  .iv-product__head { padding-top: 32px; }
+  .iv-product__cta { display: inline-flex; margin-top: 32px; }
+  .iv-buy { scroll-margin-top: 4px; }
+}

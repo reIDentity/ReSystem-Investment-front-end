@@ -1,6 +1,6 @@
 # reSystem Investment
 
-Independent Next.js investor frontend and Figma landing page. The admin, backend, indexer and smart contracts have separate repositories under the shared workspace. Start with [START_HERE.md](START_HERE.md), the [approved plan](docs/planning/RE_SYSTEM_IMPLEMENTATION_PLAN.md) and [implementation status](docs/planning/IMPLEMENTATION_STATUS.md).
+Independent Next.js investor frontend: the public site and the signed-in dashboard of shares.resystem.org. How it looks and why is in [the design guide](docs/design/BLOCKS.md). The admin, backend, indexer and smart contracts have separate repositories under the shared workspace. Start with [START_HERE.md](START_HERE.md), the [approved plan](docs/planning/RE_SYSTEM_IMPLEMENTATION_PLAN.md) and [implementation status](docs/planning/IMPLEMENTATION_STATUS.md).
 
 ## Platform mode
 

@@ -1,0 +1,72 @@
+/* My earnings: what can be claimed now, and one row for every project and network. */
+.iv-earn h1 { margin-top: 8px; font: 500 1.75rem/1.1 var(--display); letter-spacing: -0.045em; }
+.iv-earn .iv-eyebrow { margin-top: 24px; }
+.iv-earn .iv-figure { margin-top: 8px; }
+.iv-earn__claimed { margin-top: 10px; color: #b4b8c0; overflow-wrap: anywhere; }
+.iv-earn__claimed b { font-weight: 500; color: #fff; }
+.iv-earn__partly { max-width: 30rem; margin-top: 10px; }
+/* While nothing is known yet the drawing's place is kept, so the page below it does not jump. */
+.iv-earn__art:empty { min-height: 192px; }
+.iv-earn__art { margin-top: 12px; }
+.iv-earn__art .blocks { width: auto; height: 160px; }
+.iv-earn__art > .blocks { height: 120px; }
+.iv-earn__art figcaption { margin-top: 12px; }
+
+/* A claim that was left open stays in sight, wherever the page is scrolled to. */
+.iv-earn__waiting { position: sticky; z-index: 2; top: max(8px, env(safe-area-inset-top)); margin-bottom: -20px; }
+
+/* One project. On phones a network takes two lines, with the amount above its button on the right. */
+.iv-earned { min-width: 0; overflow-wrap: anywhere; }
+.iv-earned header { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 16px; margin-bottom: 14px; color: var(--quiet); }
+.iv-earned header > div { flex: 1 1 10.5rem; min-width: 0; }
+.iv-earned h2 { color: var(--ink); }
+.iv-earned h2 a { display: inline-block; padding-block: 7px; }
+.iv-earned h2 .pixel { display: inline-block; margin-left: 12px; }
+.iv-earned__own { margin-left: auto; text-align: right; }
+.iv-earned__own strong { display: block; font-weight: 500; color: var(--ink); }
+.iv-earned li { display: grid; grid-template-columns: minmax(8.8rem, 1fr) minmax(0, auto); gap: 6px 16px; padding: 14px 0; border-top: 1px solid var(--line); line-height: 1.4; }
+.iv-earned li:last-child { border-bottom: 1px solid var(--line); }
+.iv-earned li b, .iv-earned li strong { font-weight: 500; }
+/* The dot stands before the second part, so when that part wraps the dot falls outside the line and is cut off. */
+.iv-earned li p { grid-area: 2 / 1; display: flex; flex-wrap: wrap; align-content: start; column-gap: 13px; overflow: clip; font-size: 0.9375rem; color: var(--quiet); }
+.iv-earned li p > span { position: relative; }
+.iv-earned li p > span + span::before { content: "·"; position: absolute; left: -8px; }
+/* A row without a button: its details have the whole line. */
+.iv-earned li:where(:not(:has(.btn))) { grid-template-columns: minmax(0, 1fr) auto; }
+.iv-earned li:where(:not(:has(.btn))) p { grid-column: 1 / -1; }
+.iv-earned li strong, .iv-earned__none { grid-area: 1 / 2; text-align: right; }
+.iv-earned__none { font-size: 0.9375rem; color: var(--quiet); }
+.iv-earned li .btn { grid-area: 2 / 2; place-self: start end; }
+
+/* With more room the band has two columns, and every figure gets a column that is the same for all projects. */
+@media (min-width: 700px) {
+  .iv-earn .wrap { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); column-gap: 40px; }
+  .iv-earn .wrap > * { grid-column: 1; }
+  .iv-earn .iv-eyebrow { margin-top: 48px; }
+  .iv-earn .iv-figure { font-size: min(7rem, calc((52vw - var(--edge) - 5rem) / (var(--n) * 0.54))); }
+  .iv-earn .iv-earn__art { grid-area: 1 / 2 / 7 / 3; align-self: end; margin-top: 0; }
+  .iv-earn__waiting { justify-self: start; }
+  .iv-earn__art > .blocks { height: 220px; }
+  .iv-earn__art figure .blocks { width: 100%; height: auto; }
+  .iv-earned li { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1.2fr) 76px; align-items: center; gap: 0 20px; min-height: 76px; }
+  .iv-earned li p { display: contents; }
+  .iv-earned li p > span { font-size: 1rem; color: var(--quiet); text-align: right; }
+  .iv-earned li p > span + span::before { content: none; }
+  .iv-earned li strong, .iv-earned li .btn { grid-area: auto; align-self: center; }
+  .iv-earned__none { grid-area: auto / 4 / auto / -1; font-size: 1rem; }
+}
+@media (min-width: 900px) {
+  .iv-earn__waiting { margin-bottom: -36px; }
+  .iv-earn .wrap { column-gap: 72px; }
+  .iv-earn h1 { font-size: 2.5rem; }
+  .iv-earn .iv-eyebrow { margin-top: 64px; font-size: 1.25rem; }
+  .iv-earn .iv-figure { font-size: min(8rem, calc((55vw - 2 * var(--edge) - 4rem) / (var(--n) * 0.54))); }
+  .iv-earn__claimed { margin-top: 20px; font-size: 1.25rem; }
+  .iv-earn__art > .blocks { height: 300px; }
+  .iv-earned { display: grid; grid-template-columns: minmax(0, 0.38fr) minmax(0, 1fr); column-gap: clamp(32px, 5vw, 80px); }
+  .iv-earned header { display: block; margin: 0; }
+  .iv-earned h2 a { padding-block: 3px; }
+  .iv-earned__own { margin: 18px 0 0; text-align: left; }
+  .iv-earned__own strong { font: 500 1.75rem/1.2 var(--display); letter-spacing: -0.045em; }
+}
+@media (min-width: 1120px) { .iv-earn__waiting { top: 84px; } }

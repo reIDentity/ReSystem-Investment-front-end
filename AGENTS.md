@@ -22,6 +22,8 @@ The user has authorized storing this project's actual development/testnet creden
 
 ## Preserve the approved UI
 
+**The approved design is the blocks design (25 December 2026).** The user supplied it and asked for it to replace the public site and for the signed-in dashboard to be redesigned the same way, mobile first. It is described in `docs/design/BLOCKS.md`. The rules below now protect that design. Where they and the older exceptions mention Figma screens, tabs, tables or `iv-button` classes, they describe the design it replaced; the behaviour and wording they record still apply.
+
 The user explicitly instructed: **“do not ever change UI.”** Preserve the approved Figma design and the user's accepted blue/white branding corrections. The current visual restoration is authorized to undo integration-driven redesigns; it is not permission to invent a new interface.
 
 - Bind live data and backend actions to the existing approved components and layout. Do not replace designed screens with generic technical panels, change their hierarchy, remove form controls, or add implementation prose during integration.

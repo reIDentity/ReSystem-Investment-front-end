@@ -1,8 +1,14 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
-import { PublicProject } from "@/components/invest/PublicProject";
+import { Chrome } from "@/components/site/Chrome";
+import { Footer } from "@/components/site/Footer";
+import { LandingData } from "@/components/site/LandingData";
+import { ProjectPage } from "@/components/site/ProjectPage";
+import { SiteProvider } from "@/components/site/SiteProvider";
+import { getLandingSeed } from "@/lib/platform/landing-server";
 import { getPublicProject } from "@/lib/platform/public-project-server";
 import { projectArtworkUrl } from "@/lib/platform/media";
+import { approvalOrigin, platformEnabled } from "@/lib/platform/server";
 import { SHARE_IMAGE, SITE_ORIGIN, shareOpenGraph, shareTwitter } from "@/lib/share-metadata";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -32,5 +38,16 @@ export default async function Page({ params }: Props) {
   const found = await getPublicProject(slug);
   if (!found) notFound();
   if (`/projects/${slug}` !== found.canonical) permanentRedirect(found.canonical);
-  return <PublicProject key={found.project.id} id={found.project.id} initialProject={found.project} />;
+  const seed = await getLandingSeed(found.project);
+  return (
+    <>
+      <LandingData {...seed}>
+        <SiteProvider key={found.project.id} initial={found.project.id} signIn={{ mobileConnect: platformEnabled(), linkOrigin: approvalOrigin() }}>
+          <Chrome home={false} current="explore" />
+          <ProjectPage name={found.project.title} />
+        </SiteProvider>
+      </LandingData>
+      <Footer />
+    </>
+  );
 }

@@ -1,6 +1,6 @@
 import { catalogueProjectPath, validPublicResponse } from "./public-project";
 import type { MultichainRevenueResponse, ProjectChainResponse, ProjectSupplyResponse } from "./api.generated";
-import { multichainSaleLimit, multichainState, saleStage, SALE_STAGE_LABELS } from "./multichain-view";
+import { multichainSaleLimit, multichainState, phaseState, saleStage, SALE_STAGE_LABELS, type PhaseState } from "./multichain-view";
 import type { Project } from "./types";
 import { publishedLandingProject, landingProjectStats } from "./landing-project";
 import { readRevenueSeries, type VerifiedRevenueSeries } from "./revenue-values";
@@ -17,12 +17,22 @@ const zero = (): AssetTotals => ({ REAED: 0n, USDT: 0n });
 export const add = (a: AssetTotals, b: AssetTotals): AssetTotals => ({ REAED: a.REAED + b.REAED, USDT: a.USDT + b.USDT });
 export const valuation = (a: AssetTotals) => a.REAED * 5n + a.USDT * 18n * 10n ** 12n;
 export const publicExplorer = "https://uat.scan.infraworld.org";
+/** One network a project is sold on. A network without a deployment or a confirmed read keeps its unknowns as null. */
+export type LandingNetwork = { chainId: number; name: string; contract: string | null; explorerUrl: string | null; open: boolean; funded: bigint | null };
+/** One sale phase of a multichain project, as the public supply response publishes it. */
+export type LandingPhase = { number: number; name: string; early: boolean; hni: boolean; blocks: string; left: string; priceUsdtMicros: string | null; state: PhaseState };
 export type LandingPayment = { id: string; projectId: string; name: string; hash: string; block: string; asset: "REAED" | "USDT"; amount: string; display: string; url?: string; network?: string; at?: number };
 export type LandingProject = {
   project: Project; chain: LandingChain | null; series: VerifiedRevenueSeries | null;
   stats: ReturnType<typeof landingProjectStats>;
   funded: AssetTotals | null; claimed: AssetTotals | null; reserve: AssetTotals | null; last30: AssetTotals | null;
   payments: LandingPayment[] | null;
+  /** Every network the project is sold on, and for a multichain project its last 30 days of confirmed USDT revenue, oldest first. */
+  networks: LandingNetwork[] | null;
+  month: { date: string; usdtMicros: bigint }[] | null;
+  phases: LandingPhase[] | null;
+  /** The open phase asks for an approved wallet (early access) or an approved investor (HNI). */
+  approval: boolean;
 };
 export type LandingSnapshot = { projects: LandingProject[]; fetchedAt: number };
 export type LandingChain = Pick<ProjectChainResponse, "totalSupply" | "remainingSupply" | "maxFractions" | "saleOpen" | "purchasePaused">;
@@ -73,7 +83,9 @@ export function verifiedLandingProject(project: Project, chain: unknown, revenue
 
 /** Never infer totals from a truncated history, an inconsistent ledger or an old canonical anchor. */
 function infraLandingProject(project: Project, chain: unknown, revenue: unknown, now: number): LandingProject {
-  const stats = landingProjectStats(project, chain, revenue, now);
+  const read = landingProjectStats(project, chain, revenue, now);
+  // The public read of an INFRA project names no phase, but it does say whether the sale is open.
+  const stats = { ...read, stage: read.sale === null ? null : SALE_STAGE_LABELS[read.sale === "Open" ? "public" : "closed"] };
   const state = stats.sale !== null ? chain as ProjectChainResponse : null;
   let series = object(revenue) ? readRevenueSeries(revenue.series) : null;
   if (series && (series.asOf.slice(0, 10) !== new Date(now).toISOString().slice(0, 10) || BigInt(series.confirmedBlock) < BigInt(project.publicationBlock!) || Date.parse(series.asOf) > now + 5000 || now - Date.parse(series.asOf) > 300000)) series = null;
@@ -99,22 +111,37 @@ function infraLandingProject(project: Project, chain: unknown, revenue: unknown,
           if (!object(row) || typeof row.tx_hash !== "string" || !/^0x[0-9a-f]{64}$/i.test(row.tx_hash) || !uint(row.block_number) || BigInt(row.block_number) > BigInt(series.confirmedBlock) || BigInt(row.block_number) < BigInt(project.publicationBlock!) || !object(row.args_json) || !uint(row.args_json.amount) || ![0, 1, "0", "1"].includes(row.args_json.asset as number)) { validHistory = false; break; }
           const asset = String(row.args_json.asset) === "0" ? "REAED" : "USDT";
           sum[asset] += BigInt(row.args_json.amount);
-          result.push({ id: `${project.id}-${row.tx_hash}-${i}`, projectId: project.id, name: project.title, hash: row.tx_hash, block: row.block_number, asset, amount: row.args_json.amount, display: `${units(row.args_json.amount, asset === "REAED" ? 18 : 6)} ${asset === "REAED" ? "reAED" : "USDT"}` });
+          result.push({ id: `${project.id}-${row.tx_hash}-${i}`, projectId: project.id, name: project.title, hash: row.tx_hash, block: row.block_number, asset, amount: row.args_json.amount, display: `${units(row.args_json.amount, asset === "REAED" ? 18 : 6)} ${asset === "REAED" ? "reAED" : "USDT"}`, url: `${publicExplorer}/tx/${row.tx_hash}` });
         }
         if (validHistory && sum.REAED === f.REAED && sum.USDT === f.USDT) payments = result;
       }
     }
   }
-  return { project, chain: state, series, stats, funded, claimed, reserve, last30, payments };
+  // The contract is part of the published record, so it is known even when the sale could not be read.
+  const contract = project.contractAddress;
+  const networks = contract ? [{ chainId: 15324, name: "INFRA", contract, explorerUrl: `${publicExplorer}/address/${contract}`, open: stats.sale === "Open", funded: funded && valuation(funded) / (18n * 10n ** 12n) }] : null;
+  return { project, chain: state, series, stats, funded, claimed, reserve, last30, payments, networks, month: null, phases: null, approval: false };
 }
 
 function multichainLandingProject(project: Project, supply: unknown, revenue: unknown, now: number): LandingProject {
-  const empty = { project, chain: null, series: null, stats: landingProjectStats(project, null, null, now), funded: null, claimed: null, reserve: null, last30: null, payments: null };
+  const empty = { project, chain: null, series: null, stats: landingProjectStats(project, null, null, now), funded: null, claimed: null, reserve: null, last30: null, payments: null, networks: null, month: null, phases: null, approval: false };
   if (!validPublicResponse("supply", supply) || (supply as ProjectSupplyResponse).projectId !== project.id || (supply as ProjectSupplyResponse).maxFractions !== project.maxFractions) return empty;
   const shared = supply as ProjectSupplyResponse, state = multichainState(shared), { current, limit } = multichainSaleLimit(shared, now);
   const priced = { ...project, currentPhase: current?.name ?? null, phasePriceAtomic: current?.priceUsdtMicros ?? null, phaseRemaining: current?.available ?? "0", reservedBlocks: shared.reservedBlocks };
   const sold = percentage(state.totalSupply, state.maxFractions);
-  return { ...empty, ...multichainRevenue(project, revenue, BigInt(state.totalSupply), now), project: priced, chain: state, stats: { ...empty.stats, sold, soldTitle: `${state.totalSupply} of ${state.maxFractions} shares issued across all networks`, sale: limit > 0n ? "Open" : "Closed", stage: SALE_STAGE_LABELS[saleStage(shared, now)] } };
+  const money = multichainRevenue(project, revenue, BigInt(state.totalSupply), now);
+  const read = money.series ? revenue as MultichainRevenueResponse : null;
+  const networks = shared.chains.map(c => ({ chainId: c.chainId, name: c.name, contract: c.status === "DEPLOYED" ? c.contract : null, explorerUrl: c.status === "DEPLOYED" ? c.explorerUrl : null, open: c.status === "DEPLOYED" && c.saleOpen === true, funded: networkFunded(read, c.chainId) }));
+  const month = read?.days.map(d => ({ date: d.date, usdtMicros: BigInt(d.usdtMicros) })) ?? null;
+  const phases = shared.phases.map(p => ({ number: p.number, name: p.name, early: p.whitelist, hni: p.requiresHni === true, blocks: p.blocks, left: p.available, priceUsdtMicros: p.priceUsdtMicros, state: phaseState(p, now, state.saleOpen) }));
+  return { ...empty, ...money, networks, month, phases, approval: current?.whitelist === true || current?.requiresHni === true, project: priced, chain: state, stats: { ...empty.stats, sold, soldTitle: `${state.totalSupply} of ${state.maxFractions} shares issued across all networks`, sale: limit > 0n ? "Open" : "Closed", stage: SALE_STAGE_LABELS[saleStage(shared, now)] } };
+}
+
+/** One network's share of verified revenue. The per-network list is not part of the shared response check, so it is checked here. */
+function networkFunded(revenue: MultichainRevenueResponse | null, chainId: number) {
+  const list: unknown = revenue?.chains;
+  const row = Array.isArray(list) ? list.find(c => object(c) && c.chainId === chainId) : null;
+  return object(row) && uint(row.fundedUsdtMicros) ? BigInt(row.fundedUsdtMicros) : null;
 }
 
 const usdt = (micros: bigint): AssetTotals => ({ REAED: 0n, USDT: micros });
@@ -165,7 +192,8 @@ export const displayMoney = (a: AssetTotals | null) => formatUsdEquivalent(a);
 /** Maximum purchasable now, excluding capacity assigned to other phases. */
 export function purchasableBlocks(row: LandingProject | null) {
   if (!row?.chain || row.stats.sale !== "Open") return 0n;
-  return BigInt(row.project.businessOpportunity ? row.project.phaseRemaining ?? "0" : row.chain.remainingSupply);
+  const phased = row.project.businessOpportunity || row.project.deploymentMode === "MULTICHAIN";
+  return BigInt(phased ? row.project.phaseRemaining ?? "0" : row.chain.remainingSupply);
 }
 
 export function calculatorQuote(row: LandingProject | null, quantity: number, catalogue: readonly Pick<Project, "id">[] = []) {

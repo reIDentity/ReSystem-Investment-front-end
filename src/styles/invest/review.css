@@ -1,0 +1,27 @@
+/* The last look at a transaction, and its way through reID and the network */
+.iv-review { padding: 6px 18px 16px; border-radius: var(--r); background: var(--surface); }
+.iv-review .facts div:first-child { border-top: 0; }
+.iv-review dd { overflow-wrap: anywhere; }
+.iv-review__total { align-items: center; }
+.iv-review__total dd { font: 500 1.75rem/1.1 var(--display); letter-spacing: -0.045em; }
+.iv-steps { display: grid; gap: 4px; }
+.iv-steps li { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 8px 16px 8px 8px; border-radius: var(--r); background: var(--surface); font-weight: 500; line-height: 1.3; }
+.iv-steps i { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 3px; background: var(--fill); font: 500 1.25rem/1 var(--display); }
+.iv-steps small { display: block; font-size: 0.9375rem; font-weight: 400; color: var(--quiet); }
+.iv-steps .is-active i { background: var(--blue); color: #fff; }
+.iv-steps .is-done i { background: #0d7f4e; color: #fff; }
+.iv-steps .is-failed i { background: #ffe9b8; color: #453000; }
+.iv-steps .is-waiting { color: var(--quiet); }
+.iv-review__state { display: grid; gap: 12px; }
+.iv-review__state strong { font-weight: 500; }
+.iv-review__state .connect__art .blocks { max-height: 200px; }
+.iv-review__state > [role="status"] { font: 500 1.25rem/1.25 var(--display); letter-spacing: -0.03em; }
+.iv-review__pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.iv-reid-mobile-qr { display: grid; justify-items: center; gap: 14px; padding: 18px; border-radius: var(--r); background: var(--surface); text-align: center; }
+.iv-reid-mobile-qr p { font-size: 0.9375rem; line-height: 1.4; color: var(--quiet); text-wrap: balance; }
+.iv-reid-mobile-qr img { width: 200px; height: auto; image-rendering: pixelated; }
+@media (min-width: 900px) {
+  /* A computer can show the code to a phone, so it comes before the browser. */
+  .iv-review__approve .btn { order: 1; }
+  .iv-reid-mobile-qr img { width: 224px; }
+}
