@@ -26,6 +26,8 @@ function box(x0: number, x1: number, y0: number, y1: number, z0: number, z1: num
   return cells;
 }
 
+/** Lists the outermost blocks first, so any number of them can move out along this axis without passing through the rest. */
+const outermost = (axis: 0 | 1, cells: Cell[]) => [...cells].sort((p, q) => q[axis] - p[axis] || q[1] - p[1] || q[0] - p[0] || q[2] - p[2]);
 const except = (cells: Cell[], gone: Cell[]) => cells.filter(c => !gone.some(g => g.every((n, i) => n === c[i])));
 
 // The arrow from the reSystem logo: 13 pixels, each 2 x 2 x 2 blocks. That makes 104, so the hidden back of the tail gives up 4.
@@ -43,7 +45,7 @@ const ARROW = [
 ];
 const arrow = [...wall(ARROW, 2, "o"), ...except(wall(ARROW, 2), [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]])];
 
-// Identity: one key.
+// Identity: one key. The accent is its bit.
 const KEY = [
   ".####.........",
   "######........",
@@ -52,7 +54,7 @@ const KEY = [
   "######...##.oo",
   ".####.......oo",
 ];
-const key = [...wall(KEY, 2, "o"), ...wall(KEY, 2)];
+const key = outermost(0, [...wall(KEY, 2, "o"), ...wall(KEY, 2)]);
 
 // Payments: a dollar sign.
 const DOLLAR = [
@@ -79,11 +81,11 @@ const shop: Cell[] = [
 ];
 
 // Infrastructure: a bank. The accent is its roof.
-const bank: Cell[] = [
+const bank = outermost(1, [
   ...box(1, 5, 5, 5, 2, 3), ...box(2, 4, 6, 6, 2, 3), ...box(3, 3, 7, 7, 2, 3), [0, 5, 3], [6, 5, 3],
   ...box(0, 6, 0, 0, 0, 3), ...box(0, 6, 4, 4, 0, 3),
   ...[0, 2, 4, 6].flatMap(x => [...box(x, x, 1, 3, 0, 0), ...box(x, x, 1, 3, 3, 3)]),
-];
+]);
 
 // The project on its own: a solid of 5 x 4 x 5, listed slice by slice from the right. The accent is one whole side.
 const solid = box(0, 4, 0, 3, 0, 4).sort((p, q) => q[0] - p[0] || p[1] - q[1] || q[2] - p[2]);

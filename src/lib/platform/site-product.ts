@@ -1,10 +1,10 @@
 import { orderedCatalogue, projectCategory } from "@/data/products";
 import { publicIpfsUrl } from "./media";
+import type { AssetTotals } from "./money";
 import type { PhaseState } from "./multichain-view";
 import { landingPriceUsdtAtomic, purchasableBlocks, uint, valuation, type LandingProject } from "./landing-data";
 import { indicativeYieldLabel, isComingSoon, lowestQuantity, minimumBlocks } from "./portal";
 import { catalogueProjectPath } from "./public-project";
-import type { AssetTotals } from "./valuation";
 
 export type SiteNetwork = { id: number; name: string; contract: string | null; explorer: string | null; open: boolean; funded: number | null };
 /** Every figure comes from one verified platform read. USD, with reAED counted at the fixed platform rate. */
@@ -121,4 +121,3 @@ export function checkoutPath(id: string, choice: { shares?: number | null; netwo
   if (choice.network) query.set("network", String(choice.network));
   return `/invest/products/${id}${query.size ? `?${query}` : ""}#invest`;
 }
-export const signInPath = (next: string) => `/invest?next=${encodeURIComponent(next)}`;

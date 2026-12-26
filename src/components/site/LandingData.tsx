@@ -2,12 +2,12 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import useSWR from "swr";
 import { decodeLandingSnapshot, fetchLanding, type PublicLandingSnapshot } from "@/lib/platform/landing-public";
-import { LANDING_MAX_AGE_MS, LANDING_REFRESH_MS, landingTotals, verifiedLandingProject, type LandingProject, type LandingSnapshot } from "@/lib/platform/landing-data";
+import { LANDING_MAX_AGE_MS, LANDING_REFRESH_MS, verifiedLandingProject, type LandingProject, type LandingSnapshot } from "@/lib/platform/landing-data";
 import { publishedLandingProject } from "@/lib/platform/landing-project";
 import type { Project } from "@/lib/platform/types";
 
-type LandingContext = { projects: LandingProject[] | null; fetchedAt: number | null; loading: boolean; error: boolean; retry: () => void; totals: ReturnType<typeof landingTotals> };
-const Context = createContext<LandingContext>({ projects: null, fetchedAt: null, loading: true, error: false, retry() {}, totals: landingTotals(null) });
+type LandingContext = { projects: LandingProject[] | null; fetchedAt: number | null; loading: boolean; retry: () => void };
+const Context = createContext<LandingContext>({ projects: null, fetchedAt: null, loading: true, retry() {} });
 export type InitialLandingCatalogue = { projects: Project[]; fetchedAt: number };
 /**
  * `initialSnapshot` is the shared public snapshot read on the server, checked here exactly like the browser's own read.
@@ -46,7 +46,6 @@ export function LandingData({ children, initialCatalogue, initialSnapshot }: { c
     return () => clearTimeout(timer);
   }, [active]);
   const projects = expiredAt === active?.fetchedAt ? null : active?.projects ?? null;
-  const totals = useMemo(() => landingTotals(projects), [projects]);
-  return <Context.Provider value={{ projects, fetchedAt: projects === null ? null : active?.fetchedAt ?? null, totals, loading: projects === null && snapshot.isLoading, error: !!snapshot.error || (projects === null && !snapshot.isLoading), retry: () => { void snapshot.mutate(); } }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ projects, fetchedAt: projects === null ? null : active?.fetchedAt ?? null, loading: projects === null && snapshot.isLoading, retry: () => { void snapshot.mutate(); } }}>{children}</Context.Provider>;
 }
 export const useLanding = () => useContext(Context);

@@ -112,6 +112,8 @@ test('server public transport admits only fixed reads, omits credentials and bou
   await api.readPublicApi('projects');
   await api.readPublicApi(`projects/${originalId}`);
   await api.readPublicApi(`projects?cursor=${originalId}`);
+  for (const read of ['chain', 'revenue', 'supply', 'multichain/revenue']) await api.readPublicApi(`projects/${originalId}/${read}`);
+  assert.equal(calls.at(-1).url, `https://api.example.invalid/v1/projects/${originalId}/multichain/revenue`);
   for (const { url, options } of calls) {
     assert.ok(url.startsWith('https://api.example.invalid/v1/projects'));
     assert.equal(options.credentials, 'omit'); assert.equal(options.cache, 'no-store'); assert.equal(options.redirect, 'error');
@@ -119,8 +121,8 @@ test('server public transport admits only fixed reads, omits credentials and bou
     assert.deepEqual(Object.keys(options.headers).sort(), ['Accept', 'Origin']);
     assert.equal(options.headers.Cookie, undefined); assert.equal(options.headers.Authorization, undefined);
   }
-  for (const path of ['wallet', 'projects/../../wallet', 'projects?cursor=not-a-uuid', `projects/${originalId}/quote`, 'https://evil.invalid/projects']) await assert.rejects(api.readPublicApi(path), error => error.status === 404);
-  assert.equal(calls.length, 3);
+  for (const path of ['wallet', 'projects/../../wallet', 'projects?cursor=not-a-uuid', `projects/${originalId}/quote`, `projects/${originalId}/rewards`, `projects/${originalId}/supply?wallet=1`, 'multichain/portfolio', 'https://evil.invalid/projects']) await assert.rejects(api.readPublicApi(path), error => error.status === 404);
+  assert.equal(calls.length, 7);
   globalThis.fetch = async () => new Response('private upstream contents', { status: 503 });
   await assert.rejects(api.readPublicApi('projects'), error => error.status === 503 && !error.message.includes('private'));
   globalThis.fetch = async () => { throw new Error('Internal credential detail'); };
@@ -149,10 +151,12 @@ test('server resolver preserves exact identity, rejects drafts and distinguishes
   const found = await api.getPublicProject('infra-global');
   assert.equal(found.project.id, originalId); assert.equal(found.canonical, '/projects/infra-global');
   assert.deepEqual(calls, [`https://api.example.invalid/v1/projects/${originalId}`]);
-  for (const status of ['DRAFT', 'ARCHIVED']) {
-    globalThis.fetch = async () => Response.json(project(originalId, { status }));
+  for (const changes of [{ status: 'DRAFT' }, { status: 'ARCHIVED' }, { id: genericId }, { publicationTxHash: null }]) {
+    globalThis.fetch = async () => Response.json(project(originalId, changes));
     assert.equal(await api.getPublicProject('infra-global'), null);
   }
+  globalThis.fetch = async () => Response.json(project(originalId, { media: [null] })); // published, but not in a shape that can be shown
+  await assert.rejects(api.getPublicProject('infra-global'), error => error.status === 502);
   globalThis.fetch = async () => new Response('', { status: 404 });
   assert.equal(await api.getPublicProject('infra-global'), null);
   globalThis.fetch = async () => new Response('operator-only detail', { status: 503 });

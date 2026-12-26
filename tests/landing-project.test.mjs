@@ -25,17 +25,16 @@ test('published multichain records need no INFRA publication identity, but INFRA
   const multichain = { ...project(), deploymentMode: 'MULTICHAIN', contractAddress: null, publicationBlock: null, publicationTxHash: null };
   assert.ok(publishedLandingProject(id, multichain));
   for (const change of [{ status: 'PUBLISH_PENDING' }, { status: 'DRAFT' }, { title: ' ' }, { maxFractions: '0' }, { deploymentMode: 'INFRA' }, { deploymentMode: undefined }]) assert.equal(publishedLandingProject(id, { ...multichain, ...change }), null);
-  assert.equal(landingProjectStats(multichain, null, null, Date.now()).sold, '—');
+  assert.equal(landingProjectStats(multichain, null, Date.now()).sale, null);
 });
 
 test('a multichain card shows the expected yearly return staff entered, as an estimate', () => {
-  const stats = (low, high) => landingProjectStats({ ...project(), deploymentMode: 'MULTICHAIN', contractAddress: null, publicationBlock: null, publicationTxHash: null, indicativeYieldBps: low, indicativeYieldMaxBps: high }, null, null, Date.now());
+  const stats = (low, high) => landingProjectStats({ ...project(), deploymentMode: 'MULTICHAIN', contractAddress: null, publicationBlock: null, publicationTxHash: null, indicativeYieldBps: low, indicativeYieldMaxBps: high }, null, Date.now());
   assert.equal(stats(1000, 3000).yieldPace, '10–30%');
-  assert.match(stats(1000, 3000).yieldTitle, /estimate, not guaranteed/);
   assert.equal(stats(1250, null).yieldPace, '12.5%');
   for (const [low, high] of [[null, null], [undefined, undefined], [300001000, undefined], [3000, 1000], [null, 3000]]) assert.equal(stats(low, high).yieldPace, '—');
   // An INFRA card still needs its confirmed on-chain figure.
-  assert.equal(landingProjectStats({ ...project(), indicativeYieldBps: 1000 }, null, null).yieldPace, '—');
+  assert.equal(landingProjectStats({ ...project(), indicativeYieldBps: 1000 }, null, Date.now()).yieldPace, '—');
 });
 
 test('the landing loader reads public supply and revenue for multichain projects and derives card stats from them', async () => {
@@ -49,7 +48,6 @@ test('the landing loader reads public supply and revenue for multichain projects
   assert.deepEqual(open.reads.sort(), ['projects', `projects/${id}/multichain/revenue`, `projects/${id}/supply`]);
   assert.equal(open.row.funded, null);
   assert.equal(open.row.stats.sale, 'Open');
-  assert.equal(open.row.stats.sold, '10.00%');
   assert.equal(open.row.chain.totalSupply, '1000');
   assert.equal(open.row.project.phasePriceAtomic, '25000000');
   assert.equal((await run(supply({ chains: [{ ...supply().chains[0], saleOpen: false }] }))).row.stats.sale, 'Closed');
@@ -110,42 +108,31 @@ test('the landing grid and carousel follow the order staff saved without changin
   assert.deepEqual(ids([row('retired', { status: 'ARCHIVED', displayOrder: 1 }), newest, original]), [global.projectId, 'newest-project']);
 });
 
-test('actual supply and owner-published yield populate existing slots without using marketing fixture totals', () => {
-  const stats = landingProjectStats(project(), chain(), null);
-  assert.equal(stats.sold, '12.34%'); assert.equal(stats.yieldPace, '6.50%'); assert.equal(stats.sale, 'Open');
-  assert.match(stats.yieldTitle, /not guaranteed/); assert.equal(stats.revenue, '—');
-  assert.equal(landingProjectStats(project(), { ...chain(), purchasePaused: true }, null).sale, 'Closed');
-  assert.equal(landingProjectStats(project(), { ...chain(), totalSupply: '10000', remainingSupply: '0' }, null).sale, 'Closed');
-  const future = { ...chain(), yieldEffectiveAt: '9999999999' };
-  assert.equal(landingProjectStats(project(), future, null).yieldPace, '—');
-  assert.equal(landingProjectStats(project(), { ...chain(), yieldPeriod: `0x${'0'.repeat(64)}` }, null).yieldPace, '—');
+test('the sale and the yield of an INFRA project come from its own verified contract', () => {
+  const stats = (changes = {}) => landingProjectStats(project(), { ...chain(), ...changes }, Date.now());
+  assert.deepEqual({ ...stats() }, { yieldPace: '6.50%', sale: 'Open', stage: null });
+  assert.equal(stats({ purchasePaused: true }).sale, 'Closed');
+  assert.equal(stats({ totalSupply: '10000', remainingSupply: '0' }).sale, 'Closed');
+  assert.equal(stats({ yieldEffectiveAt: '9999999999' }).yieldPace, '—');
+  assert.equal(stats({ yieldPeriod: `0x${'0'.repeat(64)}` }).yieldPace, '—');
 });
 
 test('wrong chain, inconsistent supply/economics and a failed refresh fail closed independently', () => {
   for (const change of [{ chainId: 1 }, { source: 'mock' }, { headBlock: '99' }, { totalSupply: '10001' }, { totalSupply: '-1' }, { remainingSupply: '0' }, { maxFractions: '9999' }, { unitPriceUSDT: '999' }, { totalValueUSDT: '999' }]) {
-    const stats = landingProjectStats(project(), { ...chain(), ...change }, null);
-    assert.equal(stats.sold, '—'); assert.equal(stats.yieldPace, '—'); assert.equal(stats.sale, null);
+    assert.deepEqual({ ...landingProjectStats(project(), { ...chain(), ...change }, Date.now()) }, { yieldPace: '—', sale: null, stage: null }, JSON.stringify(change));
   }
-  assert.equal(landingProjectStats(project(), null, null).sold, '—');
-  assert.equal(landingProjectStats(null, chain(), { series: revenueSeries() }).revenue, '—');
+  assert.equal(landingProjectStats(project(), null, Date.now()).sale, null);
 });
 
-test('monthly revenue requires complete fresh canonical history, preserves verified zero and never invents yield', () => {
-  const series = revenueSeries(); const now = Date.parse(series.asOf);
-  const stats = landingProjectStats(project(), null, { series }, now);
-  assert.equal(stats.revenue, '$105.00'); assert.equal(stats.sold, '—'); assert.equal(stats.yieldPace, '—');
-  assert.match(stats.revenueTitle, /UTC calendar month/);
+test('daily revenue requires complete fresh canonical history, preserves verified zero and never invents yield', () => {
+  const { verifiedLandingProject } = clientRenderer().load('src/lib/platform/landing-data.ts');
+  const read = (series, now) => verifiedLandingProject(project(), null, { series }, now);
+  const series = revenueSeries(), now = Date.parse(series.asOf), row = read(series, now);
+  assert.equal(row.series.totals.month.USDT, 105000000n); assert.equal(row.stats.yieldPace, '—');
   const zero = revenueSeries(true);
-  assert.equal(landingProjectStats(project(), null, { series: zero }, Date.parse(zero.asOf)).revenue, '$0.00');
-  for (const change of [{ status: 'unavailable' }, { confirmedBlock: '99' }, { blockHash: null }, { chainId: 1 }]) assert.equal(landingProjectStats(project(), null, { series: { ...series, ...change } }, now).revenue, '—');
-  assert.equal(landingProjectStats(project(), null, { series }, now + 300001).revenue, '—');
-  assert.equal(landingProjectStats(project(), null, { series }, now - 5001).revenue, '—');
-  const big = revenueSeries(true);
-  big.assets[1].todayAtomic = big.assets[1].thisMonthAtomic = big.days[13].assets[1].revenueAtomic = '1234567890';
-  const compact = landingProjectStats(project(), null, { series: big }, Date.parse(big.asOf));
-  assert.equal(compact.revenue, '$1.23k'); assert.match(compact.revenueTitle, /\$1,234\.56/);
-  big.assets[1].todayAtomic = big.assets[1].thisMonthAtomic = big.days[13].assets[1].revenueAtomic = '900719925474099312345678';
-  assert.equal(landingProjectStats(project(), null, { series: big }, Date.parse(big.asOf)).revenue, '$9.00e17');
+  assert.equal(read(zero, Date.parse(zero.asOf)).series.totals.month.USDT, 0n);
+  for (const change of [{ status: 'unavailable' }, { confirmedBlock: '99' }, { blockHash: null }, { chainId: 1 }]) assert.equal(read({ ...series, ...change }, now).series, null, JSON.stringify(change));
+  for (const at of [now + 300001, now - 5001]) assert.equal(read(series, at).series, null);
 });
 
 test('actual landing card renders the shared verified snapshot and removes unavailable financial fields', () => {
@@ -153,7 +140,7 @@ test('actual landing card renders the shared verified snapshot and removes unava
   const series = revenueSeries(), now = Date.parse(series.asOf);
   /** The card on the landing page, and the details it opens. */
   const render = row => {
-    const landing = { projects: [row], fetchedAt: now, loading: false, error: false, retry() {} };
+    const landing = { projects: [row], fetchedAt: now, loading: false, retry() {} };
     const { load } = clientRenderer({ './LandingData': { useLanding: () => landing } });
     const { SiteProvider } = load('src/components/site/SiteProvider.tsx'), { Products } = load('src/components/site/sections/Products.tsx');
     const { document } = new JSDOM(renderToStaticMarkup(React.createElement(SiteProvider, null, React.createElement(Products)))).window;

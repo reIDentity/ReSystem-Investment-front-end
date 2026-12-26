@@ -4,7 +4,7 @@ import { useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { ChainsResponse, MultichainQuoteResponse, MultichainWalletResponse, ProjectSupplyResponse } from "@/lib/platform/api.generated";
 import { percent, plural } from "@/lib/format";
 import { units, validWhole } from "@/lib/platform/money";
-import { BUY_BLOCK_LABELS, buyBlock, EARLY_ACCESS_NOTICE, earlyAccessAnswer, isOpen, priceHold } from "@/lib/platform/multichain-view";
+import { BUY_BLOCK_LABELS, buyBlock, currentPhase, EARLY_ACCESS_NOTICE, earlyAccessAnswer, isOpen, priceHold } from "@/lib/platform/multichain-view";
 import { COMING_SOON_NOTICE, HNI_NOTICE, isComingSoon, KYC_NOTICE, lowestQuantity, meetsMinimum, minimumBlocks, purchaseNotice } from "@/lib/platform/portal";
 import type { Project } from "@/lib/platform/types";
 import { parseReferralCode, readReferralCookie } from "@/lib/referral-link";
@@ -54,7 +54,7 @@ export function Checkout({ project: p, supply: s, chains, now, shares: askedShar
   const cookieCode = portal ? storedCode : null;
   const [typedCode, setTypedCode] = useState<string | null>(null);
 
-  const current = s?.phases.find(phase => phase.status === "ACTIVE");
+  const current = s ? currentPhase(s, now) : undefined;
   const price = atomic(current?.priceUsdtMicros) ? BigInt(current.priceUsdtMicros) : null;
   const remaining = atomic(current?.available) ? BigInt(current.available) : null;
   const minBlocks = minimumBlocks(p);
@@ -102,13 +102,15 @@ export function Checkout({ project: p, supply: s, chains, now, shares: askedShar
   // Paying with the network coin: the balance must cover the quoted cost (the network fee comes on top).
   const coinShort = Boolean(q && pay?.asset === "NATIVE" && pay.coinAtomic !== null && q.decimals === pay.coinDecimals && atomic(q.costAtomic) && pay.coinAtomic < BigInt(q.costAtomic));
   const enoughOf = (o: Pay) => (o.key === pay?.key && coinShort ? false : o.enough);
-  const canBuy = Boolean(chain && allowed && q && pay && enoughOf(pay) !== false && !(pay.asset === "USDT" && pay.noFee) && !codeInvalid && !comingSoon && !block);
+  const canBuy = Boolean(chain && allowed && q && pay && enoughOf(pay) !== false && !(pay.asset === "USDT" && pay.noFee) && !codeInvalid && !comingSoon && !block && !review.sending);
 
   const symbol = asset === "USDT" ? "USDT" : pay?.coin ?? "";
   const waitingForPrice = allowed && !q && !quote.error;
   // USDT costs the listed price, shown while the quote confirms it; a network coin is priced by the quote alone.
   const cost = q ? shortened(q.costAtomic, q.decimals) : waitingForPrice && asset === "USDT" && costMicros !== null ? units(costMicros.toString(), 6) : null;
   const hold = q ? priceHold(q.validForSeconds) : null;
+  // The price the total was made of. The listed one can be a few seconds older.
+  const sharePrice = atomic(q?.priceUsdtMicros) ? q.priceUsdtMicros : price?.toString() ?? null;
   const sharesText = valid ? shares(BigInt(quantity)) : "";
 
   function adjust(change: bigint) {
@@ -122,8 +124,8 @@ export function Checkout({ project: p, supply: s, chains, now, shares: askedShar
     review.open({
       command: { type: "BUY", projectId: p.id, chainId: chain.chainId, asset, quantity, amountAtomic: q.costAtomic, ...(referralCode ? { referralCode } : {}) },
       network: pay.where,
-      // The total the investor saw when choosing Buy, in full. A fee-coin quote refreshes every 15 s, and the review keeps this one.
-      total: `${units(q.costAtomic, q.decimals)} ${q.symbol}`,
+      // The order carries the total the investor saw when choosing Buy. A fee-coin quote refreshes every 15 s, and the review keeps this one.
+      unit: { symbol: q.symbol, decimals: q.decimals },
       payWith: `${asset === "USDT" ? "USDT" : pay.coin} on ${pay.where}`,
       after: () => { refresh(); void quote.mutate(); void wallet.mutate(); },
     });
@@ -143,6 +145,7 @@ export function Checkout({ project: p, supply: s, chains, now, shares: askedShar
     : block === "kyc" ? <>{KYC_NOTICE} <a className="iv-text-link" href={approvalOrigin} target="_blank" rel="noopener noreferrer">Verify in reID</a></>
     : block === "hni" ? <>{HNI_NOTICE} <Link className="iv-text-link" href="/invest/support">Contact support</Link> to join the waitlist.</>
     : block === "early_access" ? <>{EARLY_ACCESS_NOTICE} <Link className="iv-text-link" href="/invest/support">Ask support about early access</Link></>
+    : review.sending ? "Your last order is still on its way to reID. You can buy again once it is there."
     : null;
 
   if (comingSoon) return (
@@ -163,7 +166,7 @@ export function Checkout({ project: p, supply: s, chains, now, shares: askedShar
       <div className="iv-order">
         <div className="iv-order__total" aria-live="polite" aria-busy={waitingForPrice}>
           <Figure value={cost} unit={symbol} />
-          <p className="fine">{q ? [asset === "NATIVE" ? `${units(q.usdMicros, 6)} USDT at today's rate` : null, hold ? `Price held for ${hold}` : null].filter(Boolean).join(" · ") || "Confirmed price" : waitingForPrice ? "Checking the price…" : quote.error ? "The price could not be confirmed" : saleLimit === null ? "The price could not be read" : saleLimit === 0n ? "Not on sale right now" : "Choose how many shares"}</p>
+          <p className="fine">{q ? [asset === "NATIVE" ? `${units(q.usdMicros, 6)} USDT at today's rate` : null, hold ? `Price held for ${hold} once sent to reID` : null].filter(Boolean).join(" · ") || "Confirmed price" : waitingForPrice ? "Checking the price…" : quote.error ? "The price could not be confirmed" : saleLimit === null ? "The price could not be read" : saleLimit === 0n ? "Not on sale right now" : "Choose how many shares"}</p>
         </div>
         {drawing}
         <div className="stepper" role="group" aria-label="Number of shares">
@@ -198,7 +201,7 @@ export function Checkout({ project: p, supply: s, chains, now, shares: askedShar
         {coinShort && pay ? <p className="note">Your {pay.coin} balance does not cover this total. <Link className="iv-text-link" href={`/invest/deposit?network=${pay.network}&asset=fee`}>Add {pay.coin}</Link></p> : null}
 
         <dl className="facts">
-          <div><dt>Price per share</dt><dd>{price === null ? "—" : `${units(price.toString(), 6)} USDT`}</dd></div>
+          <div><dt>Price per share</dt><dd>{sharePrice === null ? "—" : `${units(sharePrice, 6)} USDT`}</dd></div>
           {remaining !== null && saleLimit ? <div><dt>Left in this phase</dt><dd>{shares(remaining)}</dd></div> : null}
           {minBlocks > 1 ? <div><dt>Minimum order</dt><dd>{plural(minBlocks, "share")}</dd></div> : null}
           {current?.whitelist ? <div><dt>Early access</dt><dd>{earlyAccess === undefined ? "Checked with the price" : earlyAccess ? "You are approved" : "Not approved yet"}</dd></div> : null}

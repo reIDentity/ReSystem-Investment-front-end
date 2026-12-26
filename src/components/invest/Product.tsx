@@ -19,6 +19,8 @@ import { useNow } from "./useNow";
 
 type ProjectResource = ReturnType<typeof useResource<Project>>;
 type Choice = { shares?: string; network?: string };
+/** Every share and percentage is counted from the total, so a record without one cannot be shown. The public site leaves it out as well. */
+const NO_TOTAL = Object.assign(new Error("Project record without a share total"), { transient: true });
 
 export function InvestorProduct({ id, ...choice }: { id: string } & Choice) {
   const project = useResource<Project>(`projects/${id}`);
@@ -70,7 +72,8 @@ function MultichainProduct({ id, project, ...choice }: { id: string; project: Pr
   const arrived = useRef(false);
 
   // A failed refresh keeps the project and its networks, so what was typed into the checkout stays. Prices and amounts are never kept.
-  const p = project.data;
+  const counted = atomic(project.data?.maxFractions) && BigInt(project.data.maxFractions) > 0n;
+  const p = counted ? project.data : undefined;
   const s = supply.error ? undefined : supply.data;
   const income = revenue.error ? undefined : revenue.data;
   // Revenue is read on the server's clock, so a fresh answer can be a little ahead of this page's own time.
@@ -103,8 +106,8 @@ function MultichainProduct({ id, project, ...choice }: { id: string; project: Pr
 
   return (
     <main className="iv-page iv-product">
-      <Top name={p?.title ?? "Project details"} product={ready ? product : undefined} known={Boolean(row?.chain)} owned={owned} />
-      <div className="iv-product__wait"><DataState label="Loading this project…" loading={project.isLoading || reading} error={project.error || supply.error || (!chains.data && chains.error)} onRetry={() => { void project.mutate(); void supply.mutate(); void chains.mutate(); }} /></div>
+      <Top name={p?.title ?? "Project details"} product={ready ? product : undefined} known={Boolean(product?.stage)} owned={owned} />
+      <div className="iv-product__wait"><DataState label="Loading this project…" loading={project.isLoading || reading} error={project.error || (project.data && !counted && NO_TOTAL) || supply.error || (!chains.data && chains.error)} onRetry={() => { void project.mutate(); void supply.mutate(); void chains.mutate(); }} /></div>
       {product && p && ready ? <>
         <section className="iv-product__intro">
           <div className="detail__art"><ProjectArt product={product} /></div>
@@ -118,7 +121,8 @@ function MultichainProduct({ id, project, ...choice }: { id: string; project: Pr
         <section className={`iv-buy${product.comingSoon ? " iv-buy--soon" : ""}`} ref={checkout}>
           <div className="wrap">
             <h2>{product.comingSoon ? "Not on sale yet" : "Choose your shares"}</h2>
-            <Checkout project={p} supply={s} chains={chains.data?.chains} now={now} review={review} refresh={refresh} {...choice} />
+            {/* Share counts that contradict each other are shown as unknown above, and nothing is sold from them either. */}
+            <Checkout project={p} supply={product.available === null ? undefined : s} chains={chains.data?.chains} now={now} review={review} refresh={refresh} {...choice} />
           </div>
         </section>
 
@@ -145,9 +149,11 @@ function Yours({ holding, chains, per, review, refresh }: { holding: Holding; ch
       <ul className="iv-rows">
         {holding.chains.map(chain => {
           const name = networkName(chain.network, chains?.find(c => c.chainId === chain.chainId)?.name), open = atomic(chain.claimableAtomic) && BigInt(chain.claimableAtomic) > 0n;
+          // The contracts of one project can count in different units, so each network says its own.
+          const shares = atomic(chain.shares) ? formatShares(chain.shares, chain.unitsPerBlock ? unitsPerBlockOf(chain) : per) : null;
           return (
             <li key={chain.chainId}>
-              <span><b>{name}</b><small>{atomic(chain.shares) ? `${formatShares(chain.shares, per)} ${formatShares(chain.shares, per) === "1" ? "share" : "shares"}` : "—"}</small></span>
+              <span><b>{name}</b><small>{shares ? `${shares} ${shares === "1" ? "share" : "shares"}` : "—"}</small></span>
               <span className="iv-yours__claim"><span><b className="num">{amount(chain.claimableAtomic, chain.usdtDecimals, "USDT")}</b><small>To claim</small></span>
                 {open ? <button type="button" className="btn btn--ink btn--small" aria-label={`Claim ${amount(chain.claimableAtomic, chain.usdtDecimals, "USDT")} on ${name}`} onClick={() => review.open({ command: { type: "CLAIM", projectId: holding.projectId, chainId: chain.chainId }, network: name, after: refresh })}>Claim</button> : null}</span>
             </li>

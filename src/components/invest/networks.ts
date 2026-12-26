@@ -1,5 +1,6 @@
 import type { MultichainPortfolioResponse, MultichainWalletResponse } from "@/lib/platform/api.generated";
 import { units } from "@/lib/platform/money";
+import { unitsPerBlockOf } from "@/lib/platform/portal";
 
 export type WalletNetwork = MultichainWalletResponse["networks"][number];
 export type Holding = MultichainPortfolioResponse["items"][number];
@@ -24,6 +25,12 @@ export const atomic = (value: string | null | undefined): value is string => typ
 
 /** "1,034.5 USDT", or a dash while the amount is unknown. */
 export const amount = (value: string | null | undefined, decimals: number, symbol: string) => (atomic(value) ? `${units(value, decimals, Math.min(decimals, 6))} ${symbol}` : "—");
+
+/**
+ * How many units make one share on this network. The contracts of one project can differ: an older one counts whole
+ * shares, a newer one hundredths. The project's own unit is only right for its total, and for a platform that sends no other.
+ */
+export const unitsOn = (chain: Holding["chains"][number], holding: Holding) => unitsPerBlockOf(chain.unitsPerBlock ? chain : holding);
 
 /** USDT with 6 decimals, whatever the network uses. `null` when the amount is unknown. */
 export function usdtSix(value: string | null | undefined, decimals: number) {

@@ -282,7 +282,7 @@ test('both choices say what they are worth, look the same, and are named after t
 });
 
 test('commission statuses are plain and dates read like "21 Dec 2026"', () => {
-  const { view, page } = referrals({ ledger: listOf(
+  const { view } = referrals({ ledger: listOf(
     commission('pending', { payableAfter: '2026-12-21T12:00:00Z' }),
     commission('held', { ...inShares, payableAfter: at(10) }),
     commission('due', { ...inShares, payableAfter: at(-1) }),

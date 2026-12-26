@@ -9,7 +9,7 @@ import { Blocks } from "../blocks/Blocks";
 import { Pixel } from "../blocks/Pixel";
 import { DataState, Figure, GoLink, Loading, NetworkPill } from "./InvestorUI";
 import { blocksOf } from "./NetworkTowers";
-import { amount, atomic, claimableOf, claimedOf, networkName, usdtFigure, usdtSix, type Holding } from "./networks";
+import { amount, atomic, claimableOf, claimedOf, networkName, unitsOn, usdtFigure, usdtSix, type Holding } from "./networks";
 import { useResource } from "./PlatformProvider";
 import { useReview, type Reviews } from "./Review";
 
@@ -21,8 +21,8 @@ const due = (chain: Chain) => (atomic(chain.claimableAtomic) ? BigInt(chain.clai
 const hasDue = (holding: Holding) => holding.chains.some(chain => (due(chain) ?? 0n) > 0n);
 /** A total of which nothing could be read is unknown. It is never shown as zero. */
 const figureOf = ({ total, complete }: Total) => (complete || total > 0n ? usdtFigure(total) : null);
-const sharesOf = (quantity: string, holding: Holding) => {
-  const shares = atomic(quantity) ? formatShares(quantity, unitsPerBlockOf(holding)) : UNKNOWN;
+const sharesOf = (quantity: string, perShare: number) => {
+  const shares = atomic(quantity) ? formatShares(quantity, perShare) : UNKNOWN;
   return `${shares} ${shares === "1" ? "share" : "shares"}`;
 };
 
@@ -56,7 +56,7 @@ function NetworkRow({ holding, chain, onClaim }: { holding: Holding; chain: Chai
   return (
     <li>
       <b>{name}</b>
-      <p><span className="num">{sharesOf(chain.shares, holding)}</span> <span className="num">Claimed <Amount text={amount(chain.claimedAtomic, chain.usdtDecimals, "USDT")} /></span></p>
+      <p><span className="num">{sharesOf(chain.shares, unitsOn(chain, holding))}</span> <span className="num">Claimed <Amount text={amount(chain.claimedAtomic, chain.usdtDecimals, "USDT")} /></span></p>
       {/* Only a verified zero reads "Nothing to claim yet"; an unknown amount keeps a disabled Claim (Q4). */}
       {ready === 0n ? <span className="iv-earned__none">Nothing to claim yet</span> : <>
         <strong className="num"><Amount text={words} /></strong>
@@ -74,7 +74,7 @@ function Project({ holding, review, refresh }: { holding: Holding; review: Revie
       <header>
         <div>
           <h2 id={id}><Link href={`/invest/products/${holding.projectId}`}>{holding.title}<Pixel icon="arrow" /></Link></h2>
-          <p>{sharesOf(holding.totalShares, holding)} on {plural(holding.chains.length, "network")}</p>
+          <p>{sharesOf(holding.totalShares, unitsPerBlockOf(holding))} on {plural(holding.chains.length, "network")}</p>
         </div>
         {holding.chains.length > 1 ? <p className="iv-earned__own"><strong className="num"><Amount text={own && `${own} USDT`} /></strong> to claim</p> : null}
       </header>

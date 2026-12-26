@@ -93,9 +93,9 @@ export function Hero() {
   const at = flat ? "rest" : step;
   const on = (name: Step) => (at === name ? " is-on" : "");
   const name = lead?.name;
-  const forSale = !lead || lead.reserved === null ? { title: "Some blocks are for investors.", text: "The rest are reserved and locked. They can’t be bought." }
+  const forSale = !lead || lead.reserved === null ? { title: "Some blocks are for investors.", text: "The rest are reserved. They can’t be bought." }
     : sale === 100 ? { title: "All 100 blocks are for investors.", text: `None of ${name} is held back.` }
-    : { title: `${plural(sale, "block")} ${sale === 1 ? "is" : "are"} for investors.`, text: `The other ${100 - sale} blocks of ${name} are reserved and locked. They can’t be bought.` };
+    : { title: `${plural(sale, "block")} ${sale === 1 ? "is" : "are"} for investors.`, text: `The other ${100 - sale} blocks of ${name} are reserved. They can’t be bought.` };
   const oneShare = lead && lead.price !== null
     ? `${perBlock > 1 ? `Each block of ${name} holds ${lead.total % 100 ? "about " : ""}${count(perBlock)} shares. ` : ""}One share is ${percent(100 / lead.total)} of the product and costs ${usdt(lead.price)} USDT.`
     : "Choose a product to see what one share costs.";

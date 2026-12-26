@@ -8,7 +8,7 @@ import { safeInvestorPath } from '../src/lib/auth/security.ts';
 import { proxyConfig, proxyPlatform } from '../src/lib/platform/proxy.ts';
 import { deviceRequest, validDeviceSignIn } from '../src/lib/reid/device.ts';
 import { reidLinkOrigin } from '../src/lib/reid/links.ts';
-
+import { REID_STEPS } from '../src/lib/site-content.ts';
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://investor.invalid/invest' });
 for (const [key, value] of Object.entries({ window: dom.window, self: dom.window, document: dom.window.document, navigator: dom.window.navigator, HTMLElement: dom.window.HTMLElement, FormData: dom.window.FormData, File: dom.window.File })) Object.defineProperty(globalThis, key, { value, configurable: true });
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -59,7 +59,7 @@ test('the sign-in page says what it is for and has one way in, which also works 
   const { view, button, calls } = screen();
   assert.deepEqual(view.getAllByRole('heading').map(heading => [heading.tagName, heading.textContent]), [['H1', 'Sign in']]);
   assert.ok(view.getByText('Use your reID to see your shares, the revenue allocated to you, and what you can claim.'));
-  assert.deepEqual(view.getAllByRole('listitem').map(step => step.textContent), ['Continue with the reID app or your email.', 'Review and approve profile and wallet access.']);
+  assert.deepEqual(view.getAllByRole('listitem').map(step => step.textContent), [...REID_STEPS]); assert.match(REID_STEPS[0], /the reID app or your email/); assert.match(REID_STEPS[1], /in the reID app or your browser\.$/);
   assert.ok(view.getByText('No reID yet? Create one in the reID mobile app. Protected by reID. Desert Tech Cloud Services LLC, Dubai.'));
   assert.deepEqual(['reSystem Investment home', 'Back to website'].map(name => view.getByRole('link', { name }).getAttribute('href')), ['/', '/']);
   const form = button().closest('form');
@@ -133,7 +133,7 @@ test('a computer shows its own code, asks as often as the platform wants, and op
   assert.equal(f.calls[1].options.headers['X-CSRF-Token'], 'synthetic-csrf');
   assert.deepEqual([f.calls[1].options.cache, f.calls[1].options.redirect], ['no-store', 'error']);
   assert.equal(dialog.getByRole('img', { name: 'Scan with the reID app scanner to sign in' }).getAttribute('src'), 'data:image/png;base64,AAAA');
-  assert.ok(dialog.getByText('BCDF-GHJK'));
+  assert.ok(dialog.getByText('BCDF-GHJK')); assert.ok(dialog.getByText('Scan this code with the reID app, or continue in your browser and sign in with your email. Then review and approve access. This page will sign in automatically.'));
   assert.ok(dialog.getByText('Only use the code shown on your own sign-in page. Approve access only when you started this request.'));
   assert.equal(dialog.getByRole('status').textContent, 'Waiting for your approval…');
   const browser = dialog.getByRole('link', { name: 'Continue in your browser' });

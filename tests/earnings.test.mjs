@@ -56,6 +56,8 @@ const total = band => band.querySelector('.iv-figure').textContent;
 const project = (view, name) => within(view.getByRole('article', { name }));
 const rows = article => article.getAllByRole('listitem');
 const claimButtons = view => view.queryAllByRole('button', { name: /^Claim/ });
+/** The lines of the review: "Network: TRON". */
+const facts = dialog => [...dialog.querySelectorAll('dl > div')].map(line => `${line.querySelector('dt').textContent}: ${line.querySelector('dd').textContent}`);
 /** Something the page must not show. Comparing an element with null would print the whole document when it fails. */
 const absent = (found, why) => assert.ok(!found, why ?? found?.textContent);
 
@@ -111,6 +113,14 @@ test('parts of a share and very large amounts stay exact', () => {
   const [row] = rows(project(view, 'Large Project'));
   for (const words of ['1,234,567,890,123,456.78 shares', '123,456,789,012.345678 USDT', 'Claimed 0.999999 USDT']) assert.ok(within(row).getByText(words), words);
   assert.equal(total(band), '123,456,789,012.34 USDT');
+});
+
+test('shares are counted in the unit of their own network, because the contracts of one project can differ', () => {
+  // An older contract counts whole shares, a newer one hundredths of a share. The project itself counts in the finer unit.
+  const { view } = earnings([holding('p1', 'Mixed Project', [bnb({ shares: '2', unitsPerBlock: 1 }), tron({ shares: '150', unitsPerBlock: 100 })], { totalShares: '350', unitsPerBlock: 100 })]);
+  const article = project(view, 'Mixed Project');
+  assert.ok(article.getByText('3.5 shares on 2 networks'));
+  assert.deepEqual(rows(article).map(row => row.querySelector('p .num').textContent), ['2 shares', '1.5 shares']);
 });
 
 test('an amount too small for six decimals can be claimed and never reads as zero', () => {
@@ -218,8 +228,7 @@ const send = view => fireEvent.click(view.getByRole('button', { name: 'Send to r
 
 test('the review names the network and the amount, and needs the fee coin before it can be sent', () => {
   const { view } = claimOf({ native: '0' });
-  const dialog = view.getByRole('dialog', { name: 'Claim earnings' });
-  assert.deepEqual([...dialog.querySelectorAll('dl > div')].map(row => `${row.querySelector('dt').textContent}: ${row.querySelector('dd').textContent}`), ['Network: BNB Smart Chain', 'Earnings to claim: 1.5 USDT']);
+  assert.deepEqual(facts(view.getByRole('dialog', { name: 'Claim earnings' })), ['Network: BNB Smart Chain', 'Earnings to claim: 1.5 USDT']);
   assert.ok(view.getByText('Network fee paid separately in BNB.'));
   assert.equal(view.getByRole('button', { name: 'Send to reID' }).disabled, true);
   assert.equal(view.getByRole('link', { name: 'Add BNB' }).getAttribute('href'), '/invest/deposit?network=bsc-testnet&asset=fee');
@@ -227,6 +236,28 @@ test('the review names the network and the amount, and needs the fee coin before
   const funded = claimOf({}).view;
   assert.equal(funded.getByRole('button', { name: 'Send to reID' }).disabled, false);
   absent(funded.queryByRole('link', { name: 'Add BNB' }));
+});
+
+test('every Claim asks for its own project on its own network, and the totals add up all of them', async () => {
+  // Every amount is a different one, so none can stand for another unnoticed.
+  const items = [
+    holding('p1', 'First Project', [bnb({ claimedAtomic: '1000000000000000000' }), tron({ claimableAtomic: '2250000' })]),
+    holding('p2', 'Second Project', [bnb({ claimableAtomic: '4000000000000000000' }), tron({ claimableAtomic: '8500000', claimedAtomic: '500000' })]),
+  ];
+  for (const [projectId, title, chainId, name, words] of [
+    ['p1', 'First Project', 97, 'BNB Smart Chain', '1.5 USDT'], ['p1', 'First Project', 3448148188, 'TRON', '2.25 USDT'],
+    ['p2', 'Second Project', 97, 'BNB Smart Chain', '4 USDT'], ['p2', 'Second Project', 3448148188, 'TRON', '8.5 USDT'],
+  ]) {
+    const { view, calls, band } = earnings(items);
+    assert.equal(total(band), '16.25 USDT');
+    assert.match(band.textContent, /Claimed so far 1\.75 USDT/);
+    fireEvent.click(view.getByRole('button', { name: `Claim ${words} from ${title} on ${name}` }));
+    assert.deepEqual(facts(view.getByRole('dialog')), [`Network: ${name}`, `Earnings to claim: ${words}`]);
+    send(view);
+    await waitFor(() => assert.ok(view.getByText(/Approve in your reID app/)));
+    assert.equal(JSON.stringify(calls.filter(([method]) => method === 'POST')), JSON.stringify([['POST', 'multichain/transactions', { type: 'CLAIM', projectId, chainId }]]));
+    cleanup();
+  }
 });
 
 test('closing a claim that waits in reID asks first, and Continue reopens the same request', async () => {

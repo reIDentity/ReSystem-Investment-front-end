@@ -54,9 +54,8 @@ test('the blocks on sale can slide out of a symbol without running into the bloc
     const stays = new Set(SHAPES[name].slice(sale).map(spot));
     return SHAPES[name].slice(0, sale).filter(cell => stays.has(spot(cell.map((n, i) => n + DRAWER[name][i])))).length;
   };
-  for (const name of ['key', 'bank', 'solid']) assert.equal(collisions(name, 20), 0, name);
-  // The solid shows who holds what, so it has to work for every number the platform can report.
-  for (let sale = 0; sale <= 100; sale++) assert.equal(collisions('solid', sale), 0, `solid with ${sale} on sale`);
+  // Reserves differ from project to project, so it has to work for every number the platform can report.
+  for (const name of Object.keys(DRAWER)) for (let sale = 0; sale <= 100; sale++) assert.equal(collisions(name, sale), 0, `${name} with ${sale} on sale`);
 });
 
 test('one block splits into exactly its number of shares, filled from the ground up', () => {

@@ -17,8 +17,7 @@ function heading(products: SiteProduct[] | null, stale: boolean) {
   if (!products || stale || products.some(p => !p.comingSoon && p.stage === null)) return "Products open to investors.";
   const open = products.filter(p => p.open).length;
   if (open) return `${word(open)} ${open === 1 ? "product is" : "products are"} open to investors.`;
-  if (!products.length) return "No products are listed right now.";
-  return products.some(p => p.comingSoon) ? "The next sales open soon." : "No product is open to investors right now.";
+  return products.length ? "No product is open to investors right now." : "No products are listed right now.";
 }
 
 function Panel({ product: p, night, onSeen }: { product: SiteProduct; night: boolean; onSeen: (id: string, ratio: number) => void }) {

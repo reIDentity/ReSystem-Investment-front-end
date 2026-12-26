@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { JSDOM } from 'jsdom';
 import React from 'react';
 import { clientRenderer } from './client-renderer.mjs';
+import { revenueSeries } from './revenue-fixtures.mjs';
 import { proxyConfig, proxyPlatform } from '../src/lib/platform/proxy.ts';
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://investor.example.invalid/invest/products/p1' });
@@ -60,7 +61,7 @@ function fixedClock(at = NOW) {
 }
 
 /** The page for one or more projects. `answers` are the resources by path; anything left out has not been answered. */
-function build({ answers = {}, live = true, clock = fixedClock(), globals = {}, api } = {}) {
+function build({ answers = {}, live = true, clock = fixedClock(), globals = {}, api, mocks = {} } = {}) {
   const resources = { 'projects/p1': ok(project()), 'projects/p1/supply': ok(supply()), chains: ok({ chains: [BNB, TRON], comingSoon: [] }), 'multichain/portfolio': ok({ wallet, tronWallet: null, items: [] }), 'projects/p1/multichain/revenue': ok(revenue()), 'multichain/wallet': ok(undefined), ...answers };
   const requested = [], reloaded = [], offers = [];
   const { InvestorProduct } = clientRenderer({
@@ -71,7 +72,7 @@ function build({ answers = {}, live = true, clock = fixedClock(), globals = {}, 
     '../ActionFeedback': { useActionFeedback: () => ({ notify() {}, registerDialog: () => () => {} }) },
     './platform/ReidMobile': { ReidApprovalQr: () => null },
     './Modal': { Modal }, 'next/link': link, './Shell': { useDockOffer: offer => { offers.push(offer); } },
-    '@/lib/platform/client': { PlatformError: Error, api: api ?? (async () => ({ id: 't1', status: 'AWAITING_APPROVAL', approvalUrl: `${approvalOrigin}/approve/t1`, explorerUrl: null })) },
+    '@/lib/platform/client': { PlatformError: Error, api: api ?? (async () => ({ id: 't1', status: 'AWAITING_APPROVAL', approvalUrl: `${approvalOrigin}/approve/t1`, explorerUrl: null })) }, ...mocks,
   }, {}, clock, globals).load('src/components/invest/Product.tsx');
   return { InvestorProduct, resources, requested, reloaded, offers, clock };
 }
@@ -140,6 +141,21 @@ test('a project that could not be loaded says so once, with Retry for everything
   assert.deepEqual([...reloaded].sort(), ['chains', 'projects/p1', 'projects/p1/supply']);
 });
 
+test('a project whose record has no share total is not shown, whatever its supply says', () => {
+  for (const maxFractions of ['0', 'broken', '-5', '1.5', undefined]) {
+    const { view, requested, reloaded } = open({ answers: { 'projects/p1': ok(project({ maxFractions })), 'projects/p1/supply': ok(supply({ maxFractions, reservedBlocks: '0', sold: '0', available: '0', phases: [] })) } });
+    assert.equal(view.getAllByRole('alert').length, 1, String(maxFractions));
+    assert.equal(view.getByRole('heading', { level: 1 }).textContent, 'Project details');
+    assert.doesNotMatch(text(view), /NaN|Infinity|%| shares/, String(maxFractions));
+    absent(document.getElementById('invest'));
+    absent(view.queryByRole('img'));
+    assert.ok(!requested.some(([path]) => path.includes('multichain-quote')));
+    fireEvent.click(view.getByRole('button', { name: 'Retry' }));
+    assert.ok(reloaded.includes('projects/p1'));
+    cleanup();
+  }
+});
+
 test('without a live connection the page says once that this is unavailable', () => {
   const { view } = open({ live: false });
   assert.equal(view.getAllByText('This information is unavailable right now.').length, 1);
@@ -193,8 +209,8 @@ test('a price below one cent keeps its value', () => {
 test('every share is counted once: on sale, for later, issued and reserved add up to the whole project', () => {
   const { view } = open();
   assert.ok(view.getByRole('heading', { name: 'Who holds the 1,000 shares' }));
-  assert.deepEqual(holders(view), [['On sale now', '150 shares', '15%'], ['Not on sale right now', '500 shares', '50%'], ['Already issued', '50 shares', '5%'], ['Reserved and locked', '300 shares', '30%']]);
-  assert.ok(within(section(view, /^Who holds the/)).getByRole('img', { name: 'On sale now: 15%, Not on sale right now: 50%, Already issued: 5%, Reserved and locked: 30%' }));
+  assert.deepEqual(holders(view), [['On sale now', '150 shares', '15%'], ['Not on sale right now', '500 shares', '50%'], ['Already issued', '50 shares', '5%'], ['Reserved, not for sale', '300 shares', '30%']]);
+  assert.ok(within(section(view, /^Who holds the/)).getByRole('img', { name: 'On sale now: 15%, Not on sale right now: 50%, Already issued: 5%, Reserved, not for sale: 30%' }));
 });
 
 test('closing or pausing a sale moves its shares to "Not on sale right now"', () => {
@@ -210,7 +226,34 @@ test('closing or pausing a sale moves its shares to "Not on sale right now"', ()
 
 test('a project with one open sale has no invented "for later" part, and a few shares are never 0%', () => {
   const { view } = open({ answers: { 'projects/p1': ok(project({ maxFractions: '100000' })), 'projects/p1/supply': ok(supply({ maxFractions: '100000', reservedBlocks: '0', sold: '1', available: '99999', phases: [phase(1, { blocks: '100000', sold: '1', available: '99999' })] })) } });
-  assert.deepEqual(holders(view), [['On sale now', '99,999 shares', '100%'], ['Already issued', '1 share, less than one block', '<0.01%'], ['Reserved and locked', '0 shares', '0%']]);
+  assert.deepEqual(holders(view), [['On sale now', '99,999 shares', '100%'], ['Already issued', '1 share, less than one block', '<0.01%'], ['Reserved, not for sale', '0 shares', '0%']]);
+});
+
+test('shares held for a purchase that is not finished are neither on sale nor issued', () => {
+  const { view } = open({ answers: { 'projects/p1/supply': ok(supply({ available: '640', pendingReservations: '10', phases: [phase(1, { reserved: '10', available: '140' }), later] })) } });
+  assert.deepEqual(holders(view).map(([name, count]) => [name, count]), [['On sale now', '140 shares'], ['Not on sale right now', '510 shares'], ['Already issued', '50 shares'], ['Reserved, not for sale', '300 shares']]);
+});
+
+test('the drawing is always 100 blocks, split the way the counts are', () => {
+  const Blocks = ({ label, tone }) => React.createElement('div', { role: 'img', 'aria-label': label, 'data-tones': Array.from({ length: 100 }, (_, i) => tone?.(i)).join(' ') });
+  const drawn = (total, reserved, sold, onSale, extra = {}) => {
+    const { view } = open({ mocks: { '@/components/blocks/Blocks': { Blocks } }, answers: { 'projects/p1': ok(project({ maxFractions: String(total), minBlocks: 1 })), 'projects/p1/supply': ok(supply({ maxFractions: String(total), reservedBlocks: String(reserved), sold: String(sold), available: String(total - reserved - sold), phases: [phase(1, { blocks: String(onSale + sold), sold: String(sold), available: String(onSale), ...extra })] })) } });
+    const tones = within(section(view, /^Who holds the/)).getByRole('img').getAttribute('data-tones').split(' ');
+    cleanup();
+    return tones;
+  };
+  const parts = ['blue', 'pale', 'ink', 'white'];
+  const count = tones => parts.map(tone => tones.filter(item => item === tone).length);
+  assert.deepEqual(count(drawn(1000n, 300n, 50n, 150n)), [15, 50, 5, 30]);
+  assert.deepEqual(drawn(1000n, 300n, 50n, 150n), parts.flatMap((tone, i) => Array(count(drawn(1000n, 300n, 50n, 150n))[i]).fill(tone)), 'each part is one piece of the solid');
+  assert.deepEqual(count(drawn(1000n, 300n, 50n, 150n, { status: 'PAUSED' })), [0, 65, 5, 30], 'nothing is blue while nothing is on sale');
+  // Rounded one by one, 5 + 95 blocks would leave none for the ten shares on sale.
+  assert.deepEqual(count(drawn(1000n, 0n, 45n, 10n))[0], 1, 'one percent on sale is one blue block');
+  for (const [total, reserved, sold, onSale] of [[1n, 0n, 0n, 1n], [1000n, 0n, 45n, 10n], [7n, 1n, 1n, 4n], [20001n, 4000n, 2857n, 13143n], [1000000000000000n, 200000000000000n, 142857142857142n, 657142857142857n], [10000n, 0n, 22n, 9978n]]) {
+    const counts = count(drawn(total, reserved, sold, onSale));
+    assert.equal(counts.reduce((sum, n) => sum + n, 0), 100, 'every block belongs to one part');
+    for (const [i, shares] of [onSale, total - reserved - sold - onSale, sold, reserved].entries()) assert.ok(Math.abs(counts[i] - Number(shares) / Number(total) * 100) <= 1, `${total}: ${counts}`);
+  }
 });
 
 test('large and uneven supplies keep exact counts', () => {
@@ -250,6 +293,47 @@ test('a share count that was not read, or does not belong to this project, is ne
     assert.deepEqual(silentDashes(view), [], String(i));
     cleanup();
   }
+});
+
+test('share counts that contradict each other are shown as unknown, and nothing is sold from them', () => {
+  // 1,000 shares: 300 reserved, 50 sold and 650 left. Each answer below breaks that in one place.
+  const wrong = {
+    'more are left than there can be': { available: '651' },
+    'more are sold than are gone': { sold: '51' },
+    'more are reserved than there are': { reservedBlocks: '1001' },
+    'a phase has more left than it is large': { phases: [phase(1, { available: '201' }), later] },
+    'a phase is larger than the project': { phases: [phase(1), { ...later, blocks: '1001' }] },
+    'the open phase sells more than is left': { sold: '600', available: '100', phases: [phase(1)] },
+    'more shares than a page can count': { maxFractions: '9007199254740993', reservedBlocks: '0', sold: '0', available: '9007199254740993', phases: [phase(1, { sold: '0', available: '200' })] },
+  };
+  for (const [why, extra] of Object.entries(wrong)) {
+    const { view, requested } = open({ answers: { 'projects/p1/supply': ok(supply(extra)), ...(extra.maxFractions ? { 'projects/p1': ok(project({ maxFractions: extra.maxFractions })) } : {}) } });
+    assert.equal(tag(view), 'Availability unverified', why);
+    assert.equal(within(section(view, /^Who holds the/)).getByRole('status').textContent, 'The share count could not be read right now. It will appear here as soon as the platform answers.', why);
+    absent(section(view, /^Who holds the/).querySelector('ul, [role="img"]'), why);
+    assert.equal(project_facts(view).Sale, '—', why);
+    const checkout = document.getElementById('invest'), button = checkout.querySelector('.iv-pay__go button.btn');
+    assert.equal(button.disabled, true, why);
+    assert.equal(document.getElementById(button.getAttribute('aria-describedby')).textContent, 'The sale could not be checked right now, so nothing can be bought.', why);
+    assert.deepEqual(facts(checkout), { 'Price per share': '—', 'Minimum order': '4 shares', 'Network fee': 'Extra, in the network’s coin' }, why);
+    assert.ok(!requested.some(([path]) => path.includes('multichain-quote')), `${why}: no price is asked for`);
+    absent(view.queryByRole('link', { name: 'Buy shares' }), why);
+    assert.deepEqual(silentDashes(view), [], why);
+    cleanup();
+  }
+});
+
+test('phases that do not account for every share that is gone leave the split unknown, and the sale goes on', () => {
+  // 50 shares are sold, but the phases only know of 40.
+  const { view, requested } = open({ answers: { 'projects/p1/supply': ok(supply({ phases: [phase(1, { sold: '40', available: '160' }), later] })) } });
+  assert.equal(tag(view), 'Open for investment');
+  absent(section(view, /^Who holds the/).querySelector('ul, [role="img"]'));
+  assert.deepEqual(phases(view).map(([name, state, price, left]) => [name, state, price, left]), [
+    ['Seed', 'Open now', '25 USDT per share', '— left. For all investors.'],
+    ['Public', 'Not open yet', '30.50 USDT per share', '— left. For all investors.'],
+  ]);
+  assert.deepEqual(silentDashes(view), []);
+  assert.ok(requested.some(([path]) => path === 'projects/p1/multichain-quote?chainId=97&asset=USDT&quantity=4'), 'the checkout asks for a price');
 });
 
 // ---------- Sale phases ----------
@@ -309,7 +393,7 @@ test('verified revenue shows what was funded and claimed, with the latest deposi
   assert.equal(deposits[0].querySelector('span').textContent, '1 USDTBNB Smart Chain Testnet, 25 Dec, 09:00 UTC');
   const explorer = within(deposits[0]).getByRole('link', { name: 'View the 1 USDT deposit on its explorer' });
   assert.deepEqual([explorer.getAttribute('href'), explorer.getAttribute('target'), explorer.getAttribute('rel')], ['https://explorer.example/tx/1', '_blank', 'noopener noreferrer']);
-  assert.ok(within(box).getByText('The indicative yield is entered by the project owner and is not a guaranteed return. Earnings depend on revenue that is actually funded.'));
+  assert.ok(within(box).getByText('The indicative yield is entered by the project operator and is not a guaranteed return. Earnings depend on revenue that is actually funded.'));
 });
 
 test('a verified zero is a zero, and no yield is made up', () => {
@@ -330,6 +414,24 @@ test('revenue that is stale, incomplete, contradictory or about something else i
     assert.deepEqual(silentDashes(view), [], name);
     cleanup();
   }
+});
+
+// A project on INFRA reports its revenue with one row per asset. Its figures come from the same two functions as this page.
+test('a revenue record that names one asset twice counts as unknown, and none of its rows is used', () => {
+  const { load } = clientRenderer();
+  const { verifiedLandingProject } = load('src/lib/platform/landing-data.ts'), { siteProduct } = load('src/lib/platform/site-product.ts');
+  const record = project({ deploymentMode: 'INFRA', status: 'PUBLISHED', maxFractions: '10000', contractAddress: contract, publicationBlock: '100', publicationTxHash: `0x${'4'.repeat(64)}`, totalValueUsdtAtomic: '10000000', unitPriceUsdtAtomic: '1000', unitPriceReaedAtomic: '3600000000000000' });
+  const series = revenueSeries(), row = (asset, decimals, funded) => ({ asset, decimals, fundedAtomic: funded, claimedTotalAtomic: '0', reserveAtomic: funded });
+  const reaed = row('REAED', 18, '0'), usdt = row('USDT', 6, '105000000');
+  const read = assets => {
+    const answer = verifiedLandingProject(record, null, { series, assets, history: { status: 'available', items: [] } }, Date.parse(series.asOf));
+    return siteProduct(answer, [answer]).revenue;
+  };
+  assert.deepEqual(plain([read([reaed, usdt]).funded, read([reaed, usdt]).claimed, read([reaed, usdt]).unclaimed]), [105, 0, 105]);
+  for (const [why, assets] of Object.entries({
+    'the same row once more': [reaed, usdt, usdt], 'a second row with another amount': [reaed, usdt, row('USDT', 6, '205000000')], 'the other asset once more': [reaed, reaed, usdt],
+    'one asset twice and the other missing': [usdt, usdt], 'an asset nobody knows next to the two': [reaed, usdt, row('OTHER', 6, '1')],
+  })) assert.equal(read(assets), null, why);
 });
 
 test('an answer that has grown too old turns into a dash on a page that stays open', async () => {
@@ -373,7 +475,7 @@ test('each network shows its contract, to copy or to check on its explorer', asy
   const chains = supply().chains.concat({ chainId: 11155111, network: 'sepolia', name: 'Ethereum Sepolia', status: 'PENDING', contract: null, explorerUrl: null, issued: null, chainCap: null, saleOpen: null });
   const { view } = open({ answers: { 'projects/p1/supply': ok(supply({ chains })) } });
   const box = section(view, 'Contracts');
-  assert.ok(within(box).getByText('One project and one share supply, sold on each network below. Check each contract on its explorer.'));
+  assert.ok(within(box).getByText('One project and one share supply, on every network below. Check each contract on its explorer.'));
   assert.deepEqual([...box.querySelectorAll('li > span')].map(node => node.textContent), ['BNB Smart Chain Testnet0xababab…ababab', 'TRON Nile0xababab…ababab'], 'a network without a contract is left out');
   assert.equal(box.querySelector('code').title, contract, 'the whole address is there to read');
   const explorer = within(box).getByRole('link', { name: 'View the TRON Nile contract on its explorer' });
@@ -435,6 +537,25 @@ test('shares counted in hundredths read as shares, and one share is singular', (
   const none = open({ answers: { 'multichain/portfolio': ok(holding([{ chainId: 97, network: 'bsc-testnet', shares: '0' }])) } });
   assert.equal(tag(none.view), 'Open for investment');
   absent(none.view.queryByRole('heading', { name: 'Your shares on each network' }));
+});
+
+test('each network counts its shares in the unit of its own contract', () => {
+  const mixed = holding([{ chainId: 97, network: 'bsc-testnet', shares: '2', unitsPerBlock: 1 }, { chainId: TRON.chainId, network: 'tron-nile', shares: '150', unitsPerBlock: 100 }], { totalShares: '350', unitsPerBlock: 100 });
+  const { view } = open({ answers: { 'multichain/portfolio': ok(mixed) } });
+  assert.equal(tag(view), 'Open for investmentYou own 3.5 shares');
+  assert.deepEqual([...section(view, 'Your shares on each network').querySelectorAll('li')].map(li => li.querySelector('small').textContent), ['2 shares', '1.5 shares']);
+});
+
+test('a Claim is sent for its own network, not for the first one', async () => {
+  const sent = [];
+  const { view } = open({
+    answers: { 'multichain/portfolio': ok(holding([{ chainId: 97, network: 'bsc-testnet', shares: '4', claimableAtomic: '1500000' }, { chainId: TRON.chainId, network: 'tron-nile', shares: '4', claimableAtomic: '2000000' }])) },
+    api: async (path, options) => { sent.push([path, options?.body && { ...options.body }]); return { id: 't1', status: 'AWAITING_APPROVAL', approvalUrl: `${approvalOrigin}/approve/t1`, explorerUrl: null }; },
+  });
+  fireEvent.click(view.getByRole('button', { name: 'Claim 2 USDT on TRON' }));
+  assert.match(view.getByRole('dialog', { name: 'Claim earnings' }).textContent, /NetworkTRONEarnings to claim2 USDT/);
+  await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Send to reID' })); });
+  assert.deepEqual(sent[0], ['multichain/transactions', { type: 'CLAIM', projectId: 'p1', chainId: TRON.chainId }]);
 });
 
 test('holdings that could not be read are not passed off as none', () => {

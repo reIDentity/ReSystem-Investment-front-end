@@ -16,7 +16,7 @@ export const COMPARE: { columns: Record<CompareWith, string>; rows: { question: 
     { question: "What you can see", share: "On-chain funding and claims", equity: "Quarterly or yearly reports", token: "A price chart" },
     // Filled with the lowest price currently open.
     { question: "Minimum ticket", share: null, equity: "Varies by offering", token: "Varies by token" },
-    { question: "Getting money out", share: "Transfer, or resale to a willing buyer", equity: "Often locked for years", token: "Any time, at market price" },
+    { question: "Getting money out", share: "Transfer. Resale to a willing buyer is coming soon", equity: "Often locked for years", token: "Any time, at market price" },
     { question: "Income while you hold", share: "Claim allocated, funded rewards", equity: "Sometimes", token: "Rarely" },
     { question: "Identity and custody", share: "reID, with shares in your own wallet", equity: "Paper certificates or a registry", token: "Exchange or own wallet" },
   ],
@@ -24,18 +24,18 @@ export const COMPARE: { columns: Record<CompareWith, string>; rows: { question: 
 
 export const STEPS = [
   { title: "Sign in with reID", text: "Use the reID app or your browser, then approve. There are no passwords, and you are verified once for every product." },
-  { title: "Fund your wallet", text: "Add USDT, or the network coin (BNB, ETH or TRX), to your reID wallet. Funds are ready after network confirmation." },
+  { title: "Fund your wallet", text: "Add USDT, or the network coin (BNB, ETH or TRX), to your reID wallet. Funds are ready after network confirmation. The platform runs on test networks for now, so send test coins only." },
   { title: "Buy your shares", text: "Pick a product, choose how many whole shares, and confirm with reID. Confirmed shares arrive in your wallet." },
   { title: "Claim what you’re allocated", text: "Each confirmed revenue deposit is split between the shares held at that moment. Claim yours in USDT." },
 ] as const;
 
 export const QUESTIONS = [
   { q: "How are my earnings calculated?", a: "Authorised project operators deposit actual revenue in USDT on each network. Each deposit is shared by the issued shares held at that time. Past allocations stay with their original holder after a transfer." },
-  { q: "What is the minimum and maximum?", a: "You can buy whole shares, starting with one unless a project sets a higher minimum. For a phased project, only the shares left in the open phase are for sale. A private phase also needs approval for your wallet. You see the price, your balance and the network fee before you approve." },
-  { q: "Can I take my money out?", a: "Shares have no transfer lock, and you can claim allocated rewards to your wallet when they are available. Recovering your investment through resale needs a willing buyer. There is no guaranteed cash-out." },
-  { q: "How do I pay?", a: "Add USDT or the network coin to your reID wallet on BNB Smart Chain, Ethereum or TRON, then confirm each purchase with reID." },
+  { q: "What is the minimum and maximum?", a: "You can buy whole shares, starting with one unless a project sets a higher minimum. For a phased project, only the shares left in the open phase are for sale. A private phase also needs approval for your wallet. You see the price and your balance before you approve. The network fee is extra." },
+  { q: "Can I take my money out?", a: "Shares have no transfer lock, and you can claim allocated rewards to your wallet when they are available. Recovering your investment through resale needs a willing buyer, and the resale marketplace is still coming soon. There is no guaranteed cash-out." },
+  { q: "How do I pay?", a: "Add USDT or the network coin to your reID wallet on BNB Smart Chain, Ethereum or TRON, then confirm each purchase with reID. If you pay in USDT, keep a little of the network’s coin for the fee. These are test networks for now, so send test coins only." },
   { q: "Are returns guaranteed?", a: "No. Earnings depend on revenue actually funded into the project contract. Revenue changes from month to month, so earnings can be higher or lower than any estimate." },
-  { q: "Why do I need reID?", a: "reID verifies you once for every product, so you can sign in without passwords and confirm purchases from your phone." },
+  { q: "Why do I need reID?", a: "reID verifies you once for every product, so you can sign in without passwords and confirm purchases in the reID app or your browser. You may need to finish that identity check before your first purchase." },
 ] as const;
 
 /** Marks from the brand library. INFRA's is drawn in white and sits on a dark tile; reAED is a coin with a separate glyph. */
@@ -54,4 +54,4 @@ export const ECOSYSTEM: { name: string; icon: string; glyph?: string; kind?: "ti
 export const ecosystemIcon = (name: string) => `/images/figma/20-9702-${name}.svg`;
 
 /** What happens after "Continue with reID". */
-export const REID_STEPS = ["Continue with the reID app or your email.", "Review and approve profile and wallet access."] as const;
+export const REID_STEPS = ["Continue with the reID app or your email.", "Review and approve profile and wallet access in the reID app or your browser."] as const;

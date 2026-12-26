@@ -59,12 +59,14 @@ const radio = (view, name) => view.getByRole('radio', { name });
 const heading = view => view.container.querySelector('[data-step="3"]');
 const step = (view, n) => view.container.querySelector(`[data-step="${n}"]`).parentElement;
 const shown = view => view.container.querySelector('[data-deposit-wallet]')?.textContent ?? null;
-const image = view => view.queryByRole('img', { name: /^QR code/ });
+const image = view => { const found = view.queryByRole('img', { name: /^QR code/ }); return found && { src: found.src, alt: found.alt }; };
 const status = view => view.container.querySelector('.iv-dep__live [role="status"]').textContent;
 const alerts = view => view.queryAllByRole('alert').map(e => e.textContent);
 const rows = view => [...step(view, 2).querySelectorAll('label')].map(label => label.textContent.replace(/\s+/g, ' '));
 const money = view => [...view.getByRole('heading', { name: 'Your money' }).closest('section').querySelectorAll('li')].map(row => [...row.children].map(cell => cell.textContent));
 const chosen = view => [heading(view).textContent, radio(view, /^Fee coin/).checked];
+/** Something the page must not show. Comparing an element with null would print the whole document when it fails. */
+const absent = (found, why) => assert.ok(!found, why ?? found?.textContent);
 const FAILED = 'We couldn’t load this right now. Your money stays in your reID wallet.';
 const WAITING = 'We’ll show it here when it arrives.';
 const UNKNOWN = 'Your address for this network isn’t available right now.';
@@ -172,9 +174,13 @@ test('a new link wins over what was chosen here before, because the page stays a
 test('the address is complete, set in groups of four, and copied whole by the button and by hand', async () => {
   const copied = [];
   Object.defineProperty(dom.window.navigator, 'clipboard', { configurable: true, value: { writeText: async text => { copied.push(text); } } });
-  for (const [search, address] of [['', tron], ['?network=sepolia', evm]]) {
-    const { view, said } = await open(search), code = view.container.querySelector('[data-deposit-wallet]');
+  // BNB Smart Chain and Ethereum usually share one address. Here every network has its own, so none can stand for another unnoticed.
+  const own = { 'bsc-testnet': evm, sepolia: `0x${'9'.repeat(36)}E1d0`, 'tron-nile': tron };
+  const answer = loaded(walletOf(...Object.keys(own).map(key => ({ ...network(key, '0', '0'), address: own[key] }))));
+  for (const [key, address] of Object.entries(own)) {
+    const { view, said } = await open(`?network=${key}`, { wallet: answer }), code = view.container.querySelector('[data-deposit-wallet]');
     assert.equal(code.textContent, address, 'the text has no spaces');
+    assert.equal(image(view).src, picture(address), 'the code holds the same address');
     assert.deepEqual([...code.querySelectorAll('span')].map(group => group.textContent), address.match(/.{1,4}/g));
     const button = view.getByRole('button', { name: 'Copy address' });
     await press(button);
@@ -207,7 +213,8 @@ test('the QR code is made in the browser from the address that is shown, and nev
 test('when the code cannot be made the page says so, and the address can still be copied', async () => {
   const { view } = await open('', { code: async () => { throw new Error('No code.'); } });
   assert.ok(view.getByText('The QR code could not be made. Copy the address instead.'));
-  assert.deepEqual([image(view), shown(view), view.queryByText('Preparing QR code…')], [null, tron, null]);
+  assert.deepEqual([image(view), shown(view)], [null, tron]);
+  absent(view.queryByText('Preparing QR code…'));
   assert.ok(view.getByRole('button', { name: 'Copy address' }));
 });
 
@@ -215,7 +222,9 @@ test('while the address is loading nothing can be copied or scanned', async () =
   const { view, codes, answer } = await open('?network=sepolia', { wallet: loading });
   assert.equal(heading(view).textContent, ETHEREUM);
   assert.deepEqual(view.getAllByRole('status').map(e => e.textContent), ['Loading your address…', 'Loading your balances…']);
-  assert.deepEqual([shown(view), image(view), codes.length, view.queryByRole('button', { name: 'Copy address' }), view.queryByText(UNKNOWN)], [null, null, 0, null, null]);
+  assert.deepEqual([shown(view), image(view), codes.length], [null, null, 0]);
+  absent(view.queryByRole('button', { name: 'Copy address' }));
+  absent(view.queryByText(UNKNOWN));
   assert.doesNotMatch(view.container.textContent, /You have|—|\b0 /);
   await answer(wallet());
   assert.deepEqual([shown(view), image(view).src, status(view)], [evm, picture(evm), WAITING]);
@@ -225,13 +234,16 @@ test('an address that is not known is explained and can be asked for again; no c
   const failed = counted(loaded(undefined, { error: failure }));
   const { view, answer } = await open('?network=sepolia', { wallet: failed });
   assert.ok(view.getByText(UNKNOWN));
-  assert.deepEqual([shown(view), image(view), view.queryByRole('button', { name: 'Copy address' }), view.queryByText(WAITING), view.queryByText(/^Send on/)], [null, null, null, null, null]);
+  assert.deepEqual([shown(view), image(view)], [null, null]);
+  absent(view.queryByRole('button', { name: 'Copy address' }));
+  for (const words of [WAITING, /^Send on/]) absent(view.queryByText(words));
   assert.deepEqual(alerts(view), [`${FAILED}Retry`], 'one message for the whole page');
   assert.ok(view.getByText('This information is unavailable right now.'));
   await press(view.getByRole('button', { name: 'Retry' }));
   assert.equal(failed.retries, 1);
   await answer(wallet());
-  assert.deepEqual([shown(view), view.queryByText(UNKNOWN), alerts(view)], [evm, null, []]);
+  assert.deepEqual([shown(view), alerts(view)], [evm, []]);
+  absent(view.queryByText(UNKNOWN));
 });
 
 test('a network that is missing from the answer has no address here, and the others keep theirs', async () => {
@@ -242,7 +254,8 @@ test('a network that is missing from the answer has no address here, and the oth
   await press(view.getByRole('button', { name: 'Retry' }));
   assert.equal(answer.retries, 1);
   await press(radio(view, /^TRON/));
-  assert.deepEqual([shown(view), view.queryByText(UNKNOWN)], [tron, null]);
+  assert.equal(shown(view), tron);
+  absent(view.queryByText(UNKNOWN));
 });
 
 test('without the platform there is no address and nothing to retry', async () => {
@@ -275,25 +288,27 @@ test('a fee coin comes with a configured amount for its network (Q7)', async () 
   await press(radio(view, /^Ethereum/));
   assert.ok(view.getByText('Send about 0.05 ETH. That usually covers about 5 purchases; fees vary.'));
   await press(radio(view, 'USDT'));
-  assert.equal(view.queryByText(/That usually covers/), null);
+  absent(view.queryByText(/That usually covers/));
 });
 
 test('USDT on a network without its fee coin says so and leads there, with the changed step in view and in focus', async () => {
   const seen = [];
-  dom.window.HTMLElement.prototype.scrollIntoView = function scrollIntoView(options) { seen.push([this, { ...options }]); };
+  dom.window.HTMLElement.prototype.scrollIntoView = function scrollIntoView(options) { seen.push([this.dataset.step, { ...options }]); };
   const { view } = await open('?network=sepolia');
   assert.equal(view.getByText(/You’ll also need a little ETH/).textContent, 'You’ll also need a little ETH for the network fee (send about 0.05 ETH). Add ETH');
   await press(view.getByRole('button', { name: 'Add ETH' }));
   assert.deepEqual(chosen(view), ['Send ETH to your address on Ethereum Sepolia (testnet)', true]);
-  assert.deepEqual([dom.window.document.activeElement, dom.window.location.search], [heading(view), '?network=sepolia&asset=fee']);
-  assert.deepEqual(seen, [[heading(view), { block: 'nearest' }]]);
-  assert.deepEqual([view.queryByRole('button', { name: 'Add ETH' }), view.queryByText(/You’ll also need/)], [null, null]);
+  assert.equal(dom.window.location.search, '?network=sepolia&asset=fee');
+  assert.ok(dom.window.document.activeElement === heading(view), 'the step that changed has the focus');
+  assert.deepEqual(seen, [['3', { block: 'nearest' }]]);
+  absent(view.queryByRole('button', { name: 'Add ETH' }));
+  absent(view.queryByText(/You’ll also need/));
 });
 
 test('nothing is said about a fee coin that is there, or that is not known', async () => {
   for (const [search, answer] of [['?network=tron-nile', wallet()], ['?network=sepolia', wallet({ eth: [null, null] })]]) {
     const { view } = await open(search, { wallet: loaded(answer) });
-    assert.equal(view.queryByText(/You’ll also need/), null, search);
+    absent(view.queryByText(/You’ll also need/), search);
     cleanup();
   }
 });
@@ -302,11 +317,11 @@ test('nothing is said about a fee coin that is there, or that is not known', asy
 test('an arrival is counted from the balance seen when the page opened, with a next step (Q16)', async () => {
   const { view, answer } = await open('?network=tron-nile');
   assert.equal(status(view), WAITING);
-  assert.equal(view.queryByRole('link', { name: 'Buy shares' }), null);
+  absent(view.queryByRole('link', { name: 'Buy shares' }));
   await answer(wallet({ trx: ['13500000', '5000000'] }));
   assert.equal(status(view), 'Received +10 USDT on TRON. Next: choose a projectBuy shares');
   assert.equal(view.getByRole('link', { name: 'Buy shares' }).getAttribute('href'), '/invest/explore');
-  assert.equal(view.queryByText(WAITING), null);
+  absent(view.queryByText(WAITING));
   assert.ok(view.getByText('You have 13.5 USDT and 5 TRX on TRON. This updates every 30 seconds.'));
   await answer(wallet({ trx: ['14500000', '5000000'] }));
   assert.match(status(view), /^Received \+11 USDT on TRON\./, 'a second deposit is added to the first');

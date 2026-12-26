@@ -5,7 +5,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { clientRenderer } from './client-renderer.mjs';
 import { revenueSeries } from './revenue-fixtures.mjs';
 
-const { loadLanding, verifiedLandingProject, landingTotals, calculatorQuote } = clientRenderer().load('src/lib/platform/landing-data.ts');
+const { load } = clientRenderer();
+const { loadLanding, verifiedLandingProject, landingPriceUsdtAtomic, purchasableBlocks } = load('src/lib/platform/landing-data.ts');
+const { COMING_SOON_LABEL } = load('src/lib/platform/portal.ts');
 const id = 'f0e5fac9-540a-4efd-b85a-3b877785389d';
 const project = (n = id) => ({ id: n, title: 'reID', description: 'Published project', status: 'PUBLISHED', contractAddress: `0x${'3'.repeat(40)}`, publicationBlock: '100', publicationTxHash: `0x${'4'.repeat(64)}`, maxFractions: '10000', totalValueUsdtAtomic: '10000000', unitPriceUsdtAtomic: '1000', unitPriceReaedAtomic: '3600000000000000' });
 const chain = changes => ({ chainId: 15324, source: 'INFRA RPC', headBlock: '7337162', totalSupply: '1000', remainingSupply: '9000', maxFractions: '10000', totalValueUSDT: '10000000', unitPriceUSDT: '1000', saleOpen: true, purchasePaused: false, indicativeYieldBps: 0, yieldEffectiveAt: '0', yieldPeriod: `0x${'0'.repeat(64)}`, ...changes });
@@ -17,38 +19,46 @@ function revenue(zero = false) {
 const now = Date.parse(revenue().series.asOf);
 const row = (p = project(), c = chain(), r = revenue(), at = now) => verifiedLandingProject(p, c, r, at);
 
-test('exact project price and maximum ownership replace invented fixed share price and sold-pool participation', () => {
-  const quote = calculatorQuote(row(), 20);
-  assert.equal(quote.cost, '$0.02'); assert.equal(quote.ownership, '0.20%');
-  assert.equal(calculatorQuote(row(), 1).cost, '$0.001');
-  for (const q of [0, -1, 1.5, 9001, Number.MAX_SAFE_INTEGER + 1]) assert.equal(calculatorQuote(row(), q), null);
-  assert.equal(calculatorQuote(row(project(), chain({ purchasePaused: true })), 1), null);
+test('the published price and the shares that are left say what can be bought, and a closed or unread sale has nothing to buy', () => {
+  assert.equal(landingPriceUsdtAtomic(project()), '1000'); assert.equal(purchasableBlocks(row()), 9000n);
+  for (const change of [{ purchasePaused: true }, { saleOpen: false }, { totalSupply: '10000', remainingSupply: '0' }, { chainId: 1 }]) assert.equal(purchasableBlocks(row(project(), chain(change))), 0n);
+  assert.equal(purchasableBlocks(row(project(), null)), 0n); assert.equal(purchasableBlocks(null), 0n);
+  // A product that is coming soon sells nothing, even while its contract would. An older platform says neither and stays open.
+  const soon = row({ ...project(), listingStatus: 'COMING_SOON' });
+  assert.deepEqual([soon.stats.stage, soon.stats.sale, purchasableBlocks(soon), soon.chain.totalSupply], [COMING_SOON_LABEL, 'Closed', 0n, '1000']);
+  assert.equal(purchasableBlocks(row({ ...project(), listingStatus: 'LIVE' })), 9000n);
+  assert.deepEqual([row({ ...project(), listingStatus: 'COMING_SOON' }, null)].map(({ stats }) => [stats.stage, stats.sale]), [[COMING_SOON_LABEL, null]]);
 });
 test('funded, claimed and reserve require two exact asset ledgers and fresh canonical series', () => {
-  assert.equal(row().funded.USDT, 105000000n); assert.equal(landingTotals([row()]).last30.USDT, 105000000n);
-  assert.equal(landingTotals([row()]).minimum, '$0.001'); assert.equal(landingTotals([row()]).sold, '10.00%');
+  assert.equal(row().funded.USDT, 105000000n); assert.equal(row().last30.USDT, 105000000n);
   for (const mutate of [r => r.assets.pop(), r => r.assets[1].reserveAtomic = '1', r => r.assets[1].fundedAtomic = '104999999', r => r.series.confirmedBlock = '99', r => r.series.asOf = '2026-10-19T12:01:00Z']) {
     const r = revenue(); mutate(r); assert.equal(row(project(), chain(), r).funded, null);
   }
+  for (const nothing of [null, {}, { assets: [] }, 'unavailable']) { const p = row(project(), chain(), nothing); assert.deepEqual([p.funded, p.claimed, p.reserve, p.last30, p.payments, p.series], [null, null, null, null, null, null]); }
   assert.equal(row(project(), chain(), revenue(), now + 300001).series, null);
   // A fresh block from yesterday must not be labelled today's revenue.
   assert.equal(row(project(), chain(), revenue(), Date.parse('2026-10-20T00:00:01Z')).series, null);
 });
-test('unknown totals stay unknown; known zero is a genuine zero and no-funded percentage is undefined', () => {
+test('a confirmed zero is a genuine zero, and an answer that failed is not one', () => {
   const zero = row(project(), chain(), revenue(true));
-  const empty = landingTotals([]), known = landingTotals([zero]), unknown = landingTotals(null);
-  assert.equal(empty.open, 0); assert.equal(empty.minimum, '—'); assert.equal(empty.funded.USDT, 0n);
-  assert.equal(known.funded.USDT, 0n); assert.deepEqual([...known.payments], []); assert.equal(known.claimedPercent, null);
-  assert.equal(unknown.funded, null); assert.equal(unknown.open, null);
-  assert.equal(landingTotals([row(), row(project('00000000-0000-4000-8000-000000000001'), null, null)]).funded, null);
+  assert.deepEqual([zero.funded.USDT, zero.claimed.USDT, zero.reserve.USDT, zero.last30.USDT, [...zero.payments]], [0n, 0n, 0n, 0n, []]);
+  assert.deepEqual(Object.values(zero.series.totals).map(total => total.USDT), [0n, 0n, 0n, 0n, 0n]);
+  const unread = row(project(), null, null);
+  assert.deepEqual([unread.funded, unread.claimed, unread.reserve, unread.last30, unread.payments, unread.series], [null, null, null, null, null, null]);
 });
 test('truncated/malformed funding history cannot invent record counts or a fake latest payment', () => {
   assert.equal(row().payments[0].block, '500'); assert.equal(row().payments[0].display, '105 USDT');
-  for (const mutate of [r => r.history.items = [], r => r.history.items[0].args_json.amount = '1', r => r.history.items[0].tx_hash = '0xfake', r => r.history.items[0].block_number = '99', r => r.history.items[0].block_number = '7337162', r => r.history.items[0].args_json.asset = 2]) {
+  for (const mutate of [r => r.history = null, r => r.history.status = 'unavailable', r => r.history.items = [], r => r.history.items = [null], r => r.history.items[0].args_json.amount = '1', r => r.history.items[0].tx_hash = '0xfake', r => r.history.items[0].block_number = '99', r => r.history.items[0].block_number = '7337162', r => r.history.items[0].args_json.asset = 2]) {
     const r = revenue(); mutate(r); const p = row(project(), chain(), r);
     assert.equal(p.payments, null); assert.equal(p.funded.USDT, 105000000n);
   }
   const r = revenue(); r.series.assets[1].last30DaysAtomic = '104999999'; assert.equal(row(project(), chain(), r).last30, null);
+});
+test('a deposit keeps the asset and the exact amount its contract reported: 0 is reAED, 1 is USDT and nothing else is guessed', () => {
+  const deposits = list => { const r = revenue(); r.assets[0].fundedAtomic = r.assets[0].reserveAtomic = '3600000000000000001'; r.history.items = list.map(([asset, amount], i) => ({ tx_hash: `0x${String(i + 1).repeat(64)}`, block_number: '500', args_json: { asset, amount } })); return row(project(), chain(), r).payments; };
+  const paid = [[0, '3600000000000000000'], ['0', '1'], [1, '104999999'], ['1', '1']];
+  assert.deepEqual([...deposits(paid)].map(p => p.display), ['3.6 reAED', '0.000000000000000001 reAED', '104.999999 USDT', '0.000001 USDT']);
+  for (const asset of [null, undefined, true, 2, -1, '01', '1.0', 'usdt', {}, []]) assert.equal(deposits([...paid.slice(0, 3), [asset, '1']]), null, String(asset));
 });
 test('catalogue reads every page, refuses drafts/duplicates/cursor cycles, isolates project endpoint failures', async () => {
   const keys = [];
@@ -74,7 +84,7 @@ test('public fan-out is bounded to three project workers and never reads persona
 });
 /** The real public page around one shared snapshot. Only the browser's own refresh is replaced. */
 function landingPage(projects) {
-  const landing = { projects, totals: landingTotals(projects), fetchedAt: now, loading: false, error: false, retry() {} };
+  const landing = { projects, fetchedAt: now, loading: false, retry() {} };
   const { load } = clientRenderer({ './LandingData': { useLanding: () => landing } });
   const site = (file, ...names) => names.map(name => load(`src/components/site/${file}.tsx`)[name]);
   const parts = [...site('Chrome', 'Chrome'), ...site('hero/Hero', 'Hero'), ...site('sections/Products', 'Products'), ...site('sections/Ownership', 'Ownership'), ...site('sections/Revenue', 'Revenue'), ...site('sections/Calculator', 'Calculator'), ...site('sections/Closing', 'HowItWorks', 'Questions', 'Account')];
@@ -162,16 +172,13 @@ test('a 31-day calendar month can exceed the trailing 30-day total without hidin
   assert.equal(row(project(), chain(), bad, Date.parse(bad.series.asOf)).last30, null);
 });
 
-test('landing quotes use the open phase capacity and reviewed price after supply expansion', () => {
-  const p = {...project(),maxFractions:'20001',businessOpportunity:true,reservedBlocks:'6001',currentPhase:'Pre-launch',phasePriceAtomic:'30000000',phaseRemaining:'2',unitPriceUsdtAtomic:'30000000'};
-  const c = chain({maxFractions:'20001',totalSupply:'2',remainingSupply:'13998'});
-  const live = row(p,c);
-  assert.equal(calculatorQuote(live,2).cost,'$60');
-  assert.equal(calculatorQuote(live,3),null);
-  assert.equal(calculatorQuote(row({...p,phasePriceAtomic:null},c),1),null);
+test('after its supply was expanded a phased project offers its open phase only, at the reviewed price', () => {
+  const p = { ...project(), maxFractions: '20001', businessOpportunity: true, reservedBlocks: '6001', currentPhase: 'Pre-launch', phasePriceAtomic: '30000000', phaseRemaining: '2', unitPriceUsdtAtomic: '25000000' };
+  const c = chain({ maxFractions: '20001', totalSupply: '2', remainingSupply: '13998' });
+  assert.equal(purchasableBlocks(row(p, c)), 2n); assert.equal(landingPriceUsdtAtomic(row(p, c).project), '30000000');
+  const unpriced = row({ ...p, phasePriceAtomic: null }, c);
+  assert.equal(purchasableBlocks(unpriced), 0n); assert.equal(landingPriceUsdtAtomic(unpriced.project), null); // the first price of the project is not a price of its phase
 });
-
-
 
 test('a project category from the API wins, with the built-in list as fallback', () => {
   const { projectCategory } = clientRenderer().load('src/data/products.ts');
@@ -199,8 +206,6 @@ test('multichain projects read USDT revenue from every network, link each paymen
   assert.equal(live.funded.USDT, 8000000n); assert.equal(live.claimed.USDT, 1000000n); assert.equal(live.reserve.USDT, 7000000n); assert.equal(live.last30.USDT, 8000000n);
   assert.equal(live.series.days.length, 14); assert.equal(live.series.totals.today.USDT, 3000000n); assert.equal(live.series.totals.cumulativePerShare.USDT, 80000n);
   assert.deepEqual(live.payments.map(p => [p.network, p.amount, new URL(p.url).host]), [['TRON Nile', '3000000', 'nile.tronscan.org'], ['BSC', '5000000', 'testnet.bscscan.com']]);
-  const totals = landingTotals([live]);
-  assert.equal(totals.payments[0].network, 'TRON Nile'); assert.equal(totals.funded.USDT, 8000000n); assert.equal(totals.claimedPercent, 12.5);
   for (const bad of [revenue({ fresh: false }), revenue({ complete: false }), revenue({ readAt: '2026-11-20T11:00:00Z' }), revenue({ projectId: '00000000-0000-4000-8000-000000000000' }), revenue({ days: days.slice(1) }), null]) {
     const r = verifiedLandingProject(mc, supply, bad, at);
     assert.equal(r.funded, null); assert.equal(r.payments, null); assert.equal(r.chain.totalSupply, '100');

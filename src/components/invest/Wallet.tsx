@@ -4,11 +4,11 @@ import { useId, type CSSProperties, type ReactNode } from "react";
 import type { MultichainPortfolioResponse, MultichainWalletResponse } from "@/lib/platform/api.generated";
 import { ART, type Cell } from "@/lib/blocks";
 import { units } from "@/lib/platform/money";
-import { formatShares, unitsPerBlockOf } from "@/lib/platform/portal";
+import { formatShares } from "@/lib/platform/portal";
 import { Blocks } from "../blocks/Blocks";
 import { Go, Pixel, type PixelIcon } from "../blocks/Pixel";
 import { CopyButton, DataState, Figure, GoLink, Loading, PageHead, Panel, Tag } from "./InvestorUI";
-import { NETWORKS, amount, atomic, claimableOf, networkName, usdtFigure, usdtSix, type Holding, type WalletNetwork } from "./networks";
+import { NETWORKS, amount, atomic, claimableOf, networkName, unitsOn, usdtFigure, usdtSix, type Holding, type WalletNetwork } from "./networks";
 import { usePlatform, useResource } from "./PlatformProvider";
 
 /** What reID reports for each network. `first` is true until the first answer, so a retry does not count. */
@@ -96,7 +96,7 @@ function Shares({ holdings }: { holdings: readonly Holding[] }) {
   return (
     <ul className="iv-own">
       {holdings.flatMap(holding => holding.chains.map(chain => {
-        const shares = atomic(chain.shares) ? formatShares(chain.shares, unitsPerBlockOf(holding)) : null;
+        const shares = atomic(chain.shares) ? formatShares(chain.shares, unitsOn(chain, holding)) : null;
         return (
           <li key={`${holding.projectId}-${chain.chainId}`}>
             <Link href={`/invest/products/${holding.projectId}`}>
@@ -187,7 +187,7 @@ export function InvestorMarketplace() {
           <div className="iv-cover iv-cover--shop"><Blocks shape="shop" yaw={33} pitch={25} tone={i => (i < 20 ? "ink" : "white")} /></div>
           <div className="iv-way__text">
             <Tag tone="neutral">Coming soon</Tag>
-            <p className="iv-way__lead">Reselling shares on BNB Smart Chain, Ethereum and TRON is coming soon. Until then, your shares stay in your reID wallet and keep earning.</p>
+            <p className="iv-way__lead">Reselling shares on BNB Smart Chain, Ethereum and TRON is coming soon. Until then, your shares stay in your reID wallet and still earn from new deposits.</p>
             <ul className="iv-tiles">
               <Tile href="/invest/earnings" icon="revenue">My earnings</Tile>
               <Tile href="/invest/explore" icon="explore" tone="ink">Explore projects</Tile>

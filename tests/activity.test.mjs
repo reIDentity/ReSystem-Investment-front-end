@@ -46,6 +46,10 @@ const names = view => rows(view).map(entry => entry.querySelector('strong').text
 const days = view => [...view.container.querySelectorAll('.iv-day')].map(day => [day.querySelector('h2').textContent, day.querySelectorAll('li').length]);
 const settled = view => waitFor(() => assert.ok(!view.queryByText('Loading your activity…')));
 const highlighted = view => rows(view).filter(entry => entry.getAttribute('aria-current') === 'true');
+/** The empty state in words, and whether its drawing is there. Screen readers skip the drawing. */
+const nothing = view => [...view.container.querySelectorAll('.iv-none')].map(box => [box.querySelector('strong').textContent, box.querySelector('p').textContent, Boolean(box.querySelector('svg[aria-hidden="true"] g'))]);
+const NEW_ACCOUNT = [['No activity yet.', 'Purchases, claims and share transfers will appear here.', true]];
+const NO_MATCH = [['Nothing here with these filters.', 'Choose another network or type to see more.', true]];
 
 // ---------- Rows ----------
 test('rows explain pending and failed states, and name the explorer link (Q13)', async () => {
@@ -261,6 +265,48 @@ test('when the older page fails, the rows stay, the reason is shown and it can b
   assert.ok(!view.queryByRole('alert'));
 });
 
+// ---------- Nothing to show ----------
+test('an empty account learns what will appear here, and filters that match nothing what to change', async () => {
+  const { view } = activity(path => page(path === 'multichain/activity?network=tron-nile' ? [row('app:1')] : []));
+  await settled(view);
+  assert.deepEqual(nothing(view), NEW_ACCOUNT);
+  const network = view.getByRole('combobox', { name: 'Network' }), kind = view.getByRole('combobox', { name: 'Type' });
+  for (const [filter, value, shown, what] of [
+    [network, 'sepolia', NO_MATCH, 'a network'], [network, 'tron-nile', [], 'a network with an entry'], [kind, 'CLAIM', NO_MATCH, 'a network and a type'],
+    [network, '', NO_MATCH, 'a type'], [kind, '', NEW_ACCOUNT, 'no filter any more'],
+  ]) {
+    fireEvent.change(filter, { target: { value } });
+    await settled(view);
+    assert.deepEqual(nothing(view), shown, what);
+  }
+});
+
+test('only a list that was read can be empty: neither picture shows while it loads or after it failed', async () => {
+  const failure = () => Object.assign(new Error('Synthetic failure.'), { transient: true });
+  let healthy = true;
+  const { view } = activity(path => ({ 'multichain/activity?type=BUY': new Promise(() => {}), 'multichain/activity?type=CLAIM': failure() }[path] ?? (healthy ? page([]) : failure())));
+  assert.deepEqual([view.getByRole('status').textContent, nothing(view)], ['Loading your activity…', []], 'the first read');
+  await settled(view);
+  assert.deepEqual(nothing(view), NEW_ACCOUNT);
+  const kind = view.getByRole('combobox', { name: 'Type' });
+  fireEvent.change(kind, { target: { value: 'BUY' } });
+  assert.deepEqual([view.getByRole('status').textContent, nothing(view)], ['Loading your activity…', []], 'the first read with a filter');
+  fireEvent.change(kind, { target: { value: 'CLAIM' } });
+  await view.findByRole('alert');
+  assert.deepEqual(nothing(view), [], 'a first read that failed');
+  fireEvent.change(kind, { target: { value: '' } });
+  await settled(view);
+  assert.deepEqual(nothing(view), NEW_ACCOUNT);
+  healthy = false;
+  await again();
+  assert.ok(view.getByRole('alert'));
+  assert.deepEqual(nothing(view), [], 'a list that was empty and cannot be confirmed any more');
+  healthy = true;
+  await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Retry' })); });
+  await waitFor(() => assert.deepEqual(nothing(view), NEW_ACCOUNT));
+  assert.ok(!view.queryByRole('alert'));
+});
+
 // ---------- States ----------
 test('Activity says when it is loading, empty, failed or unavailable (Q14)', async () => {
   const waiting = activity({ 'multichain/activity': new Promise(() => {}) }).view;
@@ -282,5 +328,6 @@ test('Activity says when it is loading, empty, failed or unavailable (Q14)', asy
   const off = activity({}, { live: false, intent: 'target' });
   assert.ok(off.view.getByText('This information is unavailable right now.'));
   assert.deepEqual(off.asked, []);
+  assert.deepEqual(nothing(off.view), []);
   assert.doesNotMatch(off.view.container.textContent, /No activity yet|This transaction/);
 });

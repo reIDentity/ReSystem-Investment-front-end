@@ -523,7 +523,7 @@ test('everything in the frame is big enough to tap and to read (L5, L6)', () => 
     [shellCss, '.action-toast button', 'width'], [shellCss, '.action-toast button', 'height'], [chrome, '.dock nav a, .dock nav button', 'height'], [chrome, '.logo', 'min-height'],
     [base, '.cell', 'width'], [base, '.cell', 'height'], [base, '.chip', 'min-height'], [base, '.chip', 'min-width'], [base, '.btn', 'min-height'],
   ]) assert.ok(px(text, selector, property) >= 44, `${selector} ${property} is ${px(text, selector, property)}`);
-  for (const file of ['base.css', 'chrome.css', 'invest/shell.css', 'invest/home.css', 'invest/activity.css']) {
+  for (const file of ['base.css', 'chrome.css', 'invest/shell.css', 'invest/home.css', 'invest/activity.css', 'invest/referrals.css']) {
     for (const [, n, unit] of read(`src/styles/${file}`).matchAll(/font(?:-size)?: (?:[0-9]{3} )?([0-9.]+)(px|rem)/g)) assert.ok((unit === 'rem' ? n * 16 : n) >= 12, `${file}: ${n}${unit}`);
   }
 });

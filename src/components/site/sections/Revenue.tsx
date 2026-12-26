@@ -1,6 +1,7 @@
 "use client";
 import { useMemo, useState, type CSSProperties } from "react";
 import { Blocks } from "@/components/blocks/Blocks";
+import { Pixel } from "@/components/blocks/Pixel";
 import { Segmented } from "@/components/blocks/Segmented";
 import { Known } from "@/components/project/ProjectDetail";
 import type { Cell } from "@/lib/blocks";
@@ -40,6 +41,13 @@ export function Days({ days, none = "Daily revenue could not be read right now."
         tone={i => (days && owner[i] === at ? "blue" : days?.[owner[i]].amount ? "green" : "char")}
         block={i => ({ "data-up": days && owner[i] === at ? "" : undefined, onPointerEnter: () => setAt(owner[i]), onPointerDown: () => setAt(owner[i]) } as object)} />
       <p className="num">{!days ? none : shown ? <><b>{shortDate(shown.date)}</b> {usd(shown.amount)}</> : <>Each block is one day, {shortDate(days[0].date)} to {shortDate(days[days.length - 1].date)}</>}</p>
+      {/* A block can only be pointed at. The same amounts, to read and to reach without a pointer. */}
+      {days && top ? (
+        <details>
+          <summary>Days with a deposit<Pixel icon="plus" /></summary>
+          <ul>{days.filter(d => d.amount).reverse().map(d => <li key={d.date}><span>{shortDate(d.date)}</span><b className="num">{usd(d.amount)}</b></li>)}</ul>
+        </details>
+      ) : null}
     </div>
   );
 }

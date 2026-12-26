@@ -54,7 +54,7 @@ const { SiteProvider } = load('src/components/site/SiteProvider.tsx'), { Product
 
 function site(rows, { initial, part = el(Products), ...state } = {}) {
   const retried = [];
-  landing = { projects: rows, fetchedAt: now, loading: false, error: false, retry: () => retried.push('again'), ...state }; watchers = [];
+  landing = { projects: rows, fetchedAt: now, loading: false, retry: () => retried.push('again'), ...state }; watchers = [];
   const view = render(el(SiteProvider, { initial }, part));
   return {
     view, retried,
@@ -84,15 +84,68 @@ test('a product is open only when its sale, its price and its free shares are al
   const closed = {
     'no network sells': supply(A, { chains: [{ ...bsc, saleOpen: false }] }),
     'the phase is paused': supply(A, { phases: [phase({ status: 'PAUSED' })] }),
+    'the phase is still a draft': supply(A, { phases: [phase({ status: 'DRAFT' })] }),
     'the phase has not started': supply(A, { phases: [phase({ startsAt: '2026-12-26T00:00:00Z' })] }),
     'the phase has ended': supply(A, { phases: [phase({ endsAt: '2026-12-25T11:59:59Z' })] }),
     'the phase is sold out': supply(A, { phases: [phase({ available: '0', sold: '2000' })], available: '0' }),
     'the phase has no price': supply(A, { phases: [phase({ priceUsdtMicros: null })] }),
+    'more is left than there can be': supply(A, { available: '1993' }),
+    'more is sold than is gone': supply(A, { sold: '9' }),
     'the answer is about another project': supply(B),
     'the answer counts other shares': supply(A, { maxFractions: '9999' }),
     'there is no answer': null,
   };
   for (const [why, chain] of Object.entries(closed)) assert.equal(products(row(project(A, 'IDOS'), chain))[0].open, false, why);
+});
+
+test('a project with one contract sells what that contract has left, or only its open phase at the price of that phase', () => {
+  /** One contract and one supply. The phase is part of the published record, and an older platform does not name the network. */
+  const infra = (record, chain) => products(row(
+    project(A, 'IDOS', { deploymentMode: undefined, contractAddress: `0x${'3'.repeat(40)}`, publicationBlock: '100', publicationTxHash: hash(4), ...record }),
+    chain && { chainId: 15324, source: 'INFRA RPC', headBlock: '200', totalSupply: '54', remainingSupply: '9946', maxFractions: '10000', totalValueUSDT: '250000000000', unitPriceUSDT: '25000000', saleOpen: true, purchasePaused: false, ...chain },
+  ))[0];
+  const facts = p => plain([p.open, p.price, p.available, p.issued, p.phase]);
+  assert.deepEqual(facts(infra({}, {})), [true, 25, 9946, 54, null]);
+  const phased = { businessOpportunity: true, reservedBlocks: '3000', currentPhase: 'Pre-launch', phasePriceAtomic: '30000000', phaseRemaining: '2946' }, left = { remainingSupply: '6946' };
+  assert.deepEqual(facts(infra(phased, left)), [true, 30, 2946, 54, 'Pre-launch']);
+  for (const [why, record, chain] of [
+    ['paused', {}, { purchasePaused: true }], ['switched off', {}, { saleOpen: false }], ['sold out', {}, { totalSupply: '10000', remainingSupply: '0' }],
+    ['no open phase', { ...phased, currentPhase: null }, left], ['a phase without a price', { ...phased, phasePriceAtomic: null }, left], ['a free phase', { ...phased, phasePriceAtomic: '0' }, left],
+    ['a phase that is sold out', { ...phased, phaseRemaining: '0' }, left], ['a phase larger than what is left', { ...phased, phaseRemaining: '6947' }, left],
+  ]) { const p = infra(record, chain); assert.deepEqual([p.open, p.available], [false, 0], why); }
+  // An answer that is missing, from elsewhere or in contradiction to the record says nothing about the sale.
+  for (const [why, record, chain] of [['no answer', {}, null], ['another chain', {}, { chainId: 1 }], ['another source', {}, { source: 'mock' }], ['other shares', {}, { maxFractions: '9999' }], ['shares that do not add up', {}, { remainingSupply: '9999' }], ['a negative count', {}, { totalSupply: '-54' }], ['a reserve that does not fit', phased, {}]]) {
+    const p = infra(record, chain); assert.deepEqual([p.open, p.stage, p.available, p.issued], [false, null, null, null], why);
+  }
+});
+
+test('a project on INFRA is coming soon on the public pages too, whatever its contract still sells', () => {
+  const infra = () => row(project(B, 'INFRA Global', { deploymentMode: 'INFRA', listingStatus: 'LIVE', contractAddress: `0x${'3'.repeat(40)}`, publicationBlock: '100', publicationTxHash: hash(4) }),
+    { chainId: 15324, source: 'INFRA RPC', headBlock: '200', totalSupply: '54', remainingSupply: '9946', maxFractions: '10000', totalValueUSDT: '250000000000', unitPriceUSDT: '25000000', saleOpen: true, purchasePaused: false });
+  const [first, second] = products(infra(), open()); assert.deepEqual([first.name, second.name], ['IDOS', 'INFRA Global'], 'what can be bought comes first');
+  assert.deepEqual(plain([second.comingSoon, second.open, second.stage, second.available]), [true, false, 'Coming soon', 0]);
+  const s = site([infra(), open()]), card = s.cards()[1];
+  assert.equal(fact(card, 'Sale'), 'Coming soon'); assert.doesNotMatch(text(card), /USDT|\d+ shares/); assert.deepEqual(buttons(card), []); cleanup();
+  const main = site([infra()], { initial: B, part: el(ProjectPage, { name: 'INFRA Global' }) }).view.container.querySelector('main');
+  assert.deepEqual(buttons(main), []); assert.ok(text(main).includes('Coming soon. INFRA Global can’t be bought right now.'));
+});
+
+test('share counts that contradict each other sell nothing and are not drawn as a split', () => {
+  for (const change of [{ available: '1993' }, { sold: '9' }]) {
+    const wrong = () => row(project(A, 'IDOS'), supply(A, change), revenue(A)), why = JSON.stringify(change);
+    const card = site([wrong()]).cards()[0]; assert.deepEqual(buttons(card), [], why); assert.ok(card.querySelector('dl [aria-label="Unavailable"]'), why); assert.doesNotMatch(text(card), /1,99\d shares/, why); cleanup();
+    const main = page([wrong()]).view.container.querySelector('main'); assert.deepEqual(buttons(main), [], why); assert.match(text(main), /The share count could not be read right now/, why); cleanup();
+  }
+});
+
+test('an answer in a wrong shape counts as no answer, never as a zero', () => {
+  for (const [why, change] of Object.entries({
+    'a negative total': { maxFractions: '-1' }, 'a count that is not text': { sold: 8 }, 'a count with an exponent': { available: '1e3' }, 'another kind of project number': { projectId: 1 }, 'no phases': { phases: null }, 'no networks': { chains: null },
+    'a network without a number': { chains: [{ ...bsc, chainId: 'x' }] }, 'a network without a state': { chains: [{ ...bsc, status: undefined }] }, 'a phase that does not say who it is for': { phases: [phase({ whitelist: 'no' })] }, 'a phase without a size': { phases: [phase({ blocks: undefined })] }, 'a price in words': { phases: [phase({ priceUsdtMicros: 'free' })] },
+  })) { const [p] = products(row(project(A, 'IDOS'), supply(A, change))); assert.deepEqual(plain([p.open, p.price, p.available, p.issued, p.stage, p.phases, p.networks]), [false, null, null, null, null, [], []], why); }
+  for (const [why, change] of Object.entries({
+    'no totals': { totals: null }, 'a total that is not text': { totals: { ...revenue(A).totals, fundedUsdtMicros: 8000000 } }, 'a month with a missing day': { days: revenue(A).days.slice(1) }, 'a day without a date': { days: revenue(A).days.map(day => ({ ...day, date: 'today' })) }, 'an empty deposit': { payments: [null] }, 'no time of reading': { readAt: 'just now' }, 'nothing said about completeness': { complete: undefined },
+  })) { const [p] = products(row(project(A, 'IDOS'), supply(A), revenue(A, change))); assert.equal(p.revenue, null, why); assert.equal(p.open, true, why); }
 });
 
 test('without a read of the sale every figure stays unknown, and none of them turns into a zero', () => {
@@ -118,14 +171,14 @@ test('revenue is shown only from one fresh, complete and consistent answer', () 
   assert.equal(cut.revenue.funded, 8); assert.equal(cut.revenue.deposits, null); assert.equal(cut.deposits, null);
 });
 
-test('the way to checkout carries only the chosen amount and network, through a safe sign-in address', () => {
-  const { checkoutPath, signInPath } = lib('src/lib/platform/site-product.ts');
+test('the way to checkout carries only the chosen amount and network, and sign-in brings people back to exactly that', () => {
+  const { checkoutPath } = lib('src/lib/platform/site-product.ts');
   assert.equal(checkoutPath(A), `/invest/products/${A}#invest`);
   assert.equal(checkoutPath(A, { shares: null, network: undefined }), `/invest/products/${A}#invest`);
   const path = checkoutPath(A, { shares: 4, network: 97 });
   assert.equal(path, `/invest/products/${A}?shares=4&network=97#invest`);
-  const target = new URL(signInPath(path), 'https://investor.example.invalid').searchParams.get('next');
-  assert.equal(target, path); assert.equal(safeInvestorPath(target), path);
+  for (const target of [path, checkoutPath(A)]) assert.equal(safeInvestorPath(target), target);
+  for (const elsewhere of ['https://evil.invalid/', `//evil.invalid${path}`, `https://evil.invalid${path}`]) assert.equal(safeInvestorPath(elsewhere), '/invest/home');
 });
 
 // ---------- Cards ----------
@@ -160,12 +213,22 @@ test('a phase for approved investors is described and never decided for a visito
   }
 });
 
+test('while early access and the public sale run side by side, name, price and free shares all belong to the public sale', () => {
+  const early = phase({ number: 1, name: 'Early', whitelist: true, blocks: '500', available: '492', priceUsdtMicros: '20000000' }), all = phase({ blocks: '1500', sold: '0', available: '1500' });
+  for (const phases of [[early, all], [all, early]]) {
+    const rows = [row(project(A, 'IDOS'), supply(A, { phases }))], [card] = site(rows).cards();
+    assert.deepEqual(['One share', 'On sale'].map(name => fact(card, name)), ['25 USDT', '1,500 shares']); cleanup();
+    const main = page(rows).view.container.querySelector('main');
+    assert.equal(fact(main, 'Open phase'), 'Seed, open to everyone'); assert.match(text(main), /Early.*20 USDT per share.*492 of 500 shares left\. For approved early-access investors\./); cleanup();
+  }
+});
+
 test('the heading counts only what can really be bought', () => {
   const heading = (rows, landing) => { const s = site(rows, landing), words = s.view.getByRole('heading', { level: 2 }).textContent; cleanup(); return words; };
   const paused = id => row(project(id, 'Paused'), supply(id, { phases: [phase({ status: 'PAUSED' })] })), soon = row(project(C, 'Soon', { listingStatus: 'COMING_SOON' }), supply(C));
   assert.equal(heading([open(), row(project(B, 'INFRA Global'), supply(B))]), 'Two products are open to investors.');
   assert.equal(heading([open(), paused(B), soon]), 'One product is open to investors.');
-  assert.equal(heading([paused(A), soon]), 'The next sales open soon.');
+  assert.equal(heading([paused(A), soon]), 'No product is open to investors right now.');
   assert.equal(heading([paused(A), paused(B)]), 'No product is open to investors right now.');
   assert.equal(heading([]), 'No products are listed right now.');
   // An unread sale or a missing answer is not a count.
@@ -211,7 +274,7 @@ test('while products load, are unavailable or could not be refreshed the list sa
   const down = site(null); assert.match(text(down.view.getByRole('status')), /Published products are unavailable right now\./);
   fireEvent.click(down.view.getByRole('button', { name: 'Try again' })); assert.equal(down.retried.length, 1); cleanup();
   const s = site([open()]); assert.equal(s.view.queryByRole('status'), null);
-  s.refresh({ projects: null, fetchedAt: null, error: true });
+  s.refresh({ projects: null, fetchedAt: null });
   assert.match(text(s.view.getByRole('status')), /Prices and sales could not be refreshed\./);
   // The published name and text do not expire. Every figure does.
   const [card] = s.cards(); assert.match(text(card), /IDOS description/); assert.doesNotMatch(text(card), /\d/); assert.deepEqual(buttons(card), []);
@@ -242,7 +305,7 @@ test('the project page has a name and an honest state while there is nothing els
   const loading = page(null, { loading: true });
   assert.equal(loading.view.getByRole('heading', { level: 1 }).textContent, 'Name from the server'); assert.equal(text(loading.view.getByRole('status')), 'Loading project information…'); cleanup();
   const down = page(null); assert.match(text(down.view.getByRole('status')), /temporarily unavailable/); fireEvent.click(down.view.getByRole('button', { name: 'Try again' })); assert.equal(down.retried.length, 1); cleanup();
-  const s = page([open()]); s.refresh({ projects: null, fetchedAt: null, error: true });
+  const s = page([open()]); s.refresh({ projects: null, fetchedAt: null });
   const main = s.view.container.querySelector('main');
   assert.match(text(main), /Prices and sales could not be refreshed\./); assert.doesNotMatch(text(main), /25 USDT|1,992|\$8/); assert.deepEqual(buttons(main), []);
 });
@@ -258,10 +321,10 @@ test('every share has exactly one holder, and the parts add up to the whole proj
   const chain = supply(A, { phases: [phase({ number: 1, name: 'Private round', status: 'CLOSED', blocks: '500', sold: '300', available: '200' }), phase({ blocks: '1500', sold: '8', available: '1492' })], sold: '308', available: '1692' });
   const s = page([row(project(A, 'IDOS'), chain, revenue(A))]), section = s.view.getByRole('heading', { name: 'Who holds the 10,000 shares' }).closest('section');
   const holders = Object.fromEntries([...section.querySelectorAll('li')].map(li => [li.querySelector('span').firstChild.textContent, Number(/([\d,]+) shares?/.exec(li.querySelector('small').textContent)[1].replaceAll(',', ''))]));
-  assert.deepEqual(holders, { 'On sale now': 1492, 'Not on sale right now': 200, 'Already issued': 308, 'Reserved and locked': 8000 });
+  assert.deepEqual(holders, { 'On sale now': 1492, 'Not on sale right now': 200, 'Already issued': 308, 'Reserved, not for sale': 8000 });
   assert.equal(Object.values(holders).reduce((a, b) => a + b), 10000);
-  assert.ok(within(section).getByRole('img', { name: 'On sale now: 14.92%, Not on sale right now: 2%, Already issued: 3.08%, Reserved and locked: 80%' }));
-  const reserved = within(section).getByRole('button', { name: /Reserved and locked/ });
+  assert.ok(within(section).getByRole('img', { name: 'On sale now: 14.92%, Not on sale right now: 2%, Already issued: 3.08%, Reserved, not for sale: 80%' }));
+  const reserved = within(section).getByRole('button', { name: /Reserved, not for sale/ });
   assert.equal(reserved.getAttribute('aria-pressed'), 'false'); fireEvent.click(reserved); assert.equal(reserved.getAttribute('aria-pressed'), 'true');
 });
 

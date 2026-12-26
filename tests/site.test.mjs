@@ -2,7 +2,7 @@
 // the hero's scroll story, the calculator, the revenue section, the buying and sign-in sheets, and what the page may claim.
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -65,7 +65,7 @@ class IntersectionObserver { constructor(seen) { this.seen = seen; this.nodes = 
 class ResizeObserver { constructor(changed) { this.changed = changed; this.nodes = []; sizes.push(this); } observe(node) { this.nodes.push(node); } disconnect() { this.nodes = []; } }
 const createSculpture = (canvas, options) => {
   if (noEngine) throw new Error('No WebGL');
-  const engine = { canvas, options, calls: [], resize() {}, scroll(p, jump) { this.calls.push(['scroll', p, !!jump]); }, show(on) { this.calls.push(['show', on]); }, destroy() { this.calls.push(['destroy']); } };
+  const engine = { canvas, options, calls: [], resize() { this.calls.push(['resize']); }, scroll(p, jump) { this.calls.push(['scroll', p, !!jump]); }, show(on) { this.calls.push(['show', on]); }, destroy() { this.calls.push(['destroy']); } };
   engines.push(engine);
   return engine;
 };
@@ -80,7 +80,7 @@ afterEach(() => { cleanup(); media.clear(); motion.clear(); watchers = []; sizes
 function site(rows, parts, { signIn, ...state } = {}) {
   let shared;
   const Probe = () => { shared = useSite(); return null; };
-  landing = { projects: rows, fetchedAt: rows ? now : null, loading: false, error: false, retry() {}, ...state };
+  landing = { projects: rows, fetchedAt: rows ? now : null, loading: false, retry() {}, ...state };
   const draw = () => el(SiteProvider, { signIn }, el(Probe), ...parts.map(([file, name], i) => el('div', { key: i }, part(file, name))));
   const view = render(draw());
   return {
@@ -103,7 +103,7 @@ function live(props, answer = {}) {
   let snapshot = { data: undefined, error: undefined, isLoading: true, mutate() {}, ...answer }, asked;
   const timers = new Map(); let key = 0;
   const { LandingData, useLanding } = clientRenderer({ swr: { __esModule: true, default: (...args) => { asked = args; return snapshot; } } }, {}, { setTimeout(run, ms) { timers.set(++key, { run, ms }); return key; }, clearTimeout(id) { timers.delete(id); } }).load('src/components/site/LandingData.tsx');
-  const Read = () => { const { projects, loading, error } = useLanding(); return el('p', null, `${projects?.map(p => `${p.project.title} ${p.stats.sold}`).join() ?? 'unknown'}${loading ? ', loading' : ''}${error ? ', error' : ''}`); };
+  const Read = () => { const { projects, loading } = useLanding(); return el('p', null, `${projects?.map(p => `${p.project.title} ${p.chain?.totalSupply ?? '—'}`).join() ?? 'unknown'}${loading ? ', loading' : ''}`); };
   const draw = () => el(LandingData, props, el(Read));
   const view = render(draw());
   return { read: () => view.container.textContent, answer(next) { snapshot = { ...snapshot, isLoading: false, ...next }; view.rerender(draw()); }, timers, pass: () => act(() => { for (const [id, { run }] of [...timers]) { timers.delete(id); run(); } }), get asked() { return asked; } };
@@ -112,26 +112,26 @@ function live(props, answer = {}) {
 test('the first answer replaces the cards the server drew, and an empty answer never brings them back', () => {
   const at = Date.now(), page = live({ initialCatalogue: { projects: [project(A, 'IDOS')], fetchedAt: at } });
   assert.equal(page.read(), 'IDOS —'); // published text at once, without a figure
-  page.answer({ data: { projects: [idos()], fetchedAt: at + 1 } }); assert.equal(page.read(), 'IDOS 0.08%');
+  page.answer({ data: { projects: [idos()], fetchedAt: at + 1 } }); assert.equal(page.read(), 'IDOS 8');
   page.answer({ data: { projects: [], fetchedAt: at + 2 } }); assert.equal(page.read(), '');
-  page.answer({ error: new Error('Do not show upstream details') }); assert.equal(page.read(), 'unknown, error');
+  page.answer({ error: new Error('Do not show upstream details') }); assert.equal(page.read(), 'unknown');
 });
 
 test('figures are never older than two minutes, with or without a new answer', () => {
   const at = Date.now(), page = live({}, { isLoading: false, data: { projects: [idos()], fetchedAt: at - 30000 } });
   const [{ ms }] = page.timers.values(); assert.ok(ms > 85000 && ms <= 90000, `${ms} ms left for an answer that is 30 seconds old`);
-  assert.equal(page.read(), 'IDOS 0.08%'); page.pass(); assert.equal(page.read(), 'unknown, error');
-  page.answer({ data: { projects: [idos()], fetchedAt: Date.now() + 1 } }); assert.equal(page.read(), 'IDOS 0.08%');
+  assert.equal(page.read(), 'IDOS 8'); page.pass(); assert.equal(page.read(), 'unknown');
+  page.answer({ data: { projects: [idos()], fetchedAt: Date.now() + 1 } }); assert.equal(page.read(), 'IDOS 8');
   // One failed refresh is enough: figures that could not be confirmed again are taken away.
-  page.answer({ error: new Error('down') }); assert.equal(page.read(), 'unknown, error');
+  page.answer({ error: new Error('down') }); assert.equal(page.read(), 'unknown');
   const [, , options] = page.asked; assert.equal(options.refreshInterval, 60000); assert.equal(options.shouldRetryOnError, false);
 });
 
 test('when only the browser cannot reach the platform, the server\'s answer stays until it is too old', () => {
   const at = Date.now(), items = [{ project: project(A, 'IDOS'), chain: supply(A), revenue: null }];
-  const page = live({ initialSnapshot: { items, fetchedAt: at } }); assert.equal(page.read(), 'IDOS 0.08%');
-  page.answer({ error: new Error('offline') }); assert.equal(page.read(), 'IDOS 0.08%, error');
-  page.pass(); assert.equal(page.read(), 'unknown, error');
+  const page = live({ initialSnapshot: { items, fetchedAt: at } }); assert.equal(page.read(), 'IDOS 8');
+  page.answer({ error: new Error('offline') }); assert.equal(page.read(), 'IDOS 8');
+  page.pass(); assert.equal(page.read(), 'unknown');
 });
 
 test('the server\'s answer is checked like any other: a bad record shows nothing at all', () => {
@@ -162,15 +162,15 @@ test('the opening story keeps its product for the whole visit, and waits for the
 
 test('when the figures run out names and texts stay, every figure goes and nothing can be bought', () => {
   const s = site([idos(), infra()], PAGE.filter(([, name]) => name !== 'Hero'));
-  s.refresh(null, { error: true });
+  s.refresh(null);
   assert.equal(s.shared.stale, true); assert.deepEqual([...s.shared.products].map(p => [p.name, p.open, p.price, p.revenue, p.issued]), [['IDOS', false, null, null, null], ['INFRA Global', false, null, null, null]]);
   assert.ok(s.shared.products.every(p => p.networks.every(n => !n.open && n.funded === null)));
   assert.deepEqual(buttons(s.view.container, /^Invest|^Buy/), []);
-  s.refresh([idos(), infra()], { error: false }); assert.equal(s.shared.stale, false); assert.ok(buttons(s.view.container, /^Invest/).length > 3);
+  s.refresh([idos(), infra()]); assert.equal(s.shared.stale, false); assert.ok(buttons(s.view.container, /^Invest/).length > 3);
 });
 
 test('a page that was left comes back without a sheet over it', () => {
-  landing = { projects: [idos()], fetchedAt: now, loading: false, error: false, retry() {} };
+  landing = { projects: [idos()], fetchedAt: now, loading: false, retry() {} };
   let shared; const Probe = () => { shared = useSite(); return null; };
   const draw = mode => el(React.Activity, { mode }, el(SiteProvider, null, el(Probe)));
   const view = render(draw('visible')), sheets = () => [...view.container.querySelectorAll('dialog')].filter(dialog => dialog.open).length;
@@ -244,10 +244,12 @@ test('scrolling shows one caption at a time, and hidden buttons cannot be reache
 test('the story only says what the platform has confirmed about its product', async () => {
   const caption = (s, name) => text(s.at('top').querySelectorAll('.hero__caption')[STEPS.indexOf(name) - 1]);
   let s = await hero([idos()]);
-  assert.equal(caption(s, 'sale'), '20 blocks are for investors.The other 80 blocks of IDOS are reserved and locked. They can’t be bought.');
+  assert.equal(caption(s, 'sale'), '20 blocks are for investors.The other 80 blocks of IDOS are reserved. They can’t be bought.');
   assert.match(caption(s, 'one'), /Each block of IDOS holds 100 shares\. One share is 0\.01% of the product and costs 25 USDT\./); assert.deepEqual({ ...engines[0].options, layout: 0, ground: 0 }, { layout: 0, ground: 0, sale: 20, sharesPerBlock: 100 }); cleanup();
   s = await hero([idos({}, { reservedBlocks: '0', saleable: '10000', available: '9992' })]); assert.match(caption(s, 'sale'), /^All 100 blocks are for investors\.None of IDOS is held back\.$/); cleanup();
   s = await hero([row(project(A, 'IDOS', { maxFractions: '1050' }), supply(A, { maxFractions: '1050', reservedBlocks: '0', saleable: '1050', available: '1042', phases: [phase({ blocks: '1050', available: '1042' })] }))]); assert.match(caption(s, 'one'), /holds about 11 shares\./); cleanup();
+  s = await hero([idos(), infra()]); s.refresh([infra()]); await act(async () => { await new Promise(done => setTimeout(done, 5)); }); // withdrawn in the middle of a visit
+  assert.doesNotMatch(text(s.at('top')), /IDOS/); assert.match(caption(s, 'one'), /Each block of INFRA Global holds 10 shares\. One share is 0\.1% of the product and costs 3,000 USDT\./); assert.deepEqual(engines.at(-2).calls.at(-1), ['destroy']); assert.equal(engines.at(-1).options.sharesPerBlock, 10); cleanup();
   for (const rows of [null, [], [row(project(A, 'IDOS'))]]) { // nothing is known yet: no number and no block painted for sale
     s = await hero(rows); assert.doesNotMatch(caption(s, 'sale') + caption(s, 'one'), /\d/); assert.equal(engines.at(-1).options.sale, 0); assert.equal(s.at('top').querySelector('.hero__caption a').getAttribute('href'), '#explore'); cleanup();
   }
@@ -283,6 +285,72 @@ test('the engine rests while the hero is off screen, and leaving the page cleans
   scrollHero(s, 0.5); s.view.unmount(); const calls = engine.calls.length;
   assert.deepEqual(engine.calls.at(-1), ['destroy']); fireEvent.scroll(window); assert.equal(engine.calls.length, calls);
   assert.ok([...watchers, ...sizes].every(observer => !observer.nodes.length)); assert.equal(document.documentElement.dataset.tone, undefined); assert.equal(motion.size, 0);
+});
+
+test('the sculpture stands beside the words on a wide screen and between them on a small one, and a turned screen only measures again', async () => {
+  const s = await hero([idos()]), [engine] = engines, [stage, slot, captions] = ['stage', 'slot', 'captions'].map(name => s.at('top').querySelector(`.hero__${name}`));
+  const size = (node, of) => { for (const [key, value] of Object.entries(of)) Object.defineProperty(node, key, { value, configurable: true }); };
+  scrollHero(s, 0.39);
+  for (const [w, h] of [[1440, 900], [390, 844], [820, 1180], [900, 700], [320, 640]]) {
+    size(stage, { offsetWidth: w, offsetHeight: h }); size(slot, { offsetTop: 280, offsetHeight: h - 520 }); size(captions, { offsetTop: h - 210 });
+    act(() => sizes.at(-1).changed()); const name = `${w} x ${h}`, places = engine.options.layout();
+    assert.deepEqual([places.w, places.h], [w, h]); assert.deepEqual(engine.calls.at(-2), ['resize'], name);
+    for (const [part, { x, y, w: width, h: height }] of Object.entries({ rest: places.rest, figure: places.figure })) {
+      assert.ok(width > 0 && height > 0 && x >= 20 && y > 0 && x + width <= w - 20 && y + height <= h, `${name}: ${part} leaves the screen`);
+      if (w >= 900) assert.ok(x >= w * 0.45, `${name}: ${part} covers the words beside it`);
+      else assert.ok(part === 'rest' ? y >= 280 && y + height <= h - 240 : y >= 60 && y + height <= h - 210, `${name}: ${part} covers the words around it`);
+    }
+  }
+  assert.equal(engines.length, 1); assert.ok([...s.at('top').querySelectorAll('.hero__caption')][2].classList.contains('is-on')); // still at the same stop of the story
+});
+
+/** The real engine, on a graphics card that only remembers what it was asked to draw. */
+async function sculpture({ sale = 20, sharesPerBlock = 100 } = {}) {
+  const card = { drawn: 0, gone: false }, frames = new Map(), timers = new Map(), three = await import('three'); let key = 0, ms = 0;
+  class WebGLRenderer { shadowMap = {}; setPixelRatio(ratio) { card.ratio = ratio; } setSize(...size) { card.size = size.slice(0, 2); } render(scene, camera) { card.drawn++; Object.assign(card, { scene, camera }); } dispose() { card.gone = true; } }
+  class PMREMGenerator { fromScene() { return { texture: { dispose() {} } }; } dispose() {} }
+  const { createSculpture } = clientRenderer({
+    three: { ...three, WebGLRenderer, PMREMGenerator }, 'three/examples/jsm/environments/RoomEnvironment.js': { RoomEnvironment: class { dispose() {} } },
+    'three/examples/jsm/geometries/RoundedBoxGeometry.js': await import('three/examples/jsm/geometries/RoundedBoxGeometry.js'),
+  }, {}, {}, { innerWidth: 1440, devicePixelRatio: 3, performance: { now: () => ms }, requestAnimationFrame: run => { frames.set(++key, run); return key; }, cancelAnimationFrame: id => frames.delete(id), setInterval: run => { timers.set(++key, run); return key; }, clearInterval: id => timers.delete(id) }).load('src/components/site/hero/engine.ts');
+  const canvas = document.createElement('canvas'), ground = document.createElement('div'), slot = { x: 600, y: 120, w: 700, h: 600 };
+  const engine = createSculpture(canvas, { layout: () => ({ w: 1440, h: 900, rest: slot, figure: slot }), ground, sale, sharesPerBlock });
+  /** Lets time pass, picture by picture, until nothing moves any more. */
+  const run = (most = 600) => { let n = 0; for (; frames.size && n < most; n++) { ms += 16; const due = [...frames.values()]; frames.clear(); for (const paint of due) paint(ms); } return n; };
+  const blocks = () => { const mesh = card.scene.getObjectsByProperty('isInstancedMesh', true).find(item => item.count === 100), at = new three.Matrix4(), color = new three.Color(); return Array.from({ length: 100 }, (_, i) => { mesh.getMatrixAt(i, at); mesh.getColorAt(i, color); return { at: [12, 13, 14].map(n => at.elements[n]), blue: color.b - color.r > 0.5 }; }); };
+  return { engine, card, frames, timers, canvas, ground, run, blocks };
+}
+
+test('the engine draws only while something moves on a visible page, never twice at once, and lets go of everything', async () => {
+  const { engine, card, frames, timers, canvas, run } = await sculpture();
+  assert.equal(frames.size + card.drawn, 0); assert.deepEqual([card.size, card.ratio], [[1440, 900], 2]); // sharp enough, and not more than that
+  engine.scroll(0, true); engine.show(true); engine.scroll(0.1); engine.resize(); engine.scroll(0); assert.equal(frames.size, 1);
+  const first = run(); assert.ok(first > 60 && first < 300, `${first} pictures until the blocks have landed`); assert.equal(frames.size, 0);
+  engine.scroll(0.5); assert.equal(frames.size, 1); run(20); assert.equal(frames.size, 1); engine.show(false); assert.ok(run() <= 1); // out of sight in the middle of a move
+  const drawn = card.drawn; for (const wake of [() => engine.scroll(0.7), () => engine.resize(), () => { for (const pass of [...timers.values()]) pass(); }]) { wake(); assert.equal(frames.size, 0); }
+  assert.equal(card.drawn, drawn); engine.show(true); assert.equal(frames.size, 1); assert.ok(run() < 600);
+  // At rest at the top the blocks take one breath, but not in a tab that nobody looks at. They do not go on by themselves, and start again only for a new visit to the top.
+  engine.scroll(0); run(); const breathe = hidden => { Object.defineProperty(document, 'hidden', { value: hidden, configurable: true }); for (const pass of [...timers.values()]) pass(); delete document.hidden; return frames.size; };
+  assert.equal(breathe(true), 0); assert.equal(breathe(false), 1); assert.ok(run() < 600); assert.equal(breathe(false), 0);
+  engine.scroll(0.5); run(); assert.equal(breathe(false), 0); engine.scroll(0); run(); assert.equal(breathe(false), 1); assert.ok(run() < 600);
+  engine.scroll(1); engine.destroy(); assert.deepEqual([frames.size, timers.size, card.gone], [0, 0, true]);
+  canvas.dispatchEvent(new window.PointerEvent('pointermove', { clientX: 700, clientY: 400 })); engine.scroll(0); assert.equal(frames.size, 0);
+});
+
+test('every stop of the 3D story is built from all 100 blocks, and exactly those on sale turn blue and move out', async () => {
+  for (const [sale, sharesPerBlock] of [[20, 100], [0, 1], [1, 11], [100, 5000]]) {
+    const { engine, card, blocks, ground, run } = await sculpture({ sale, sharesPerBlock }), name = `${sale} on sale, ${sharesPerBlock} shares in a block`; engine.show(true);
+    const places = middle.map((p, stop) => {
+      engine.scroll(p, true); run(); const all = blocks();
+      assert.ok(all.every(({ at }) => at.every(Number.isFinite)) && [card.camera.left, card.camera.right, card.camera.top, card.camera.bottom].every(Number.isFinite), `${name}, stop ${stop}`);
+      if (stop < 7) assert.equal(new Set(all.map(({ at }) => at.map(n => n.toFixed(1)).join())).size, 100, `${name}, stop ${stop}: two blocks in one place`);
+      assert.equal(all.filter(({ blue }) => blue).length, stop < 6 ? 0 : sale, `${name}, stop ${stop}`);
+      return all;
+    });
+    assert.equal(places[6].filter(({ at }, i) => Math.abs(at[0] - places[5][i].at[0]) > 1).length, sale, name);
+    assert.equal(ground.style.clipPath, 'inset(50%)', name);
+    engine.destroy();
+  }
 });
 
 // ---------- Calculator ----------
@@ -370,6 +438,13 @@ test('the daily picture shows only days that every product reports, and never a 
   const long = Array.from({ length: 40 }, (_, i) => [new Date(Date.parse('2026-11-01') + i * 86400000).toISOString().slice(0, 10), i]); assert.deepEqual(read(reports(long)), long.slice(-30));
 });
 
+test('the best day is a stack of five, a small day still shows, and a day without revenue stays flat', () => {
+  const { Days } = load('src/components/site/sections/Revenue.tsx');
+  const drawn = amounts => { const view = render(el(Days, { days: amounts.map((amount, i) => ({ date: `2026-12-${String(i + 1).padStart(2, '0')}`, amount })) })), html = view.container.innerHTML, count = tone => view.container.querySelectorAll(`g.t-${tone}`).length, result = [count('char'), count('green')]; cleanup(); assert.doesNotMatch(html, /NaN|Infinity/); return result; };
+  assert.deepEqual(drawn([0, 0, 0]), [3, 0]); assert.deepEqual(drawn([0, 50]), [1, 6]); // the plain block of a day lies under its stack
+  assert.deepEqual(drawn([50, 0.01, 0]), [1, 6 + 2]); assert.deepEqual(drawn([50, 25, 10]), [0, 6 + 4 + 2]); assert.deepEqual(drawn([9e15, 9e15, 1]), [0, 6 + 6 + 2]);
+});
+
 test('tapping a day keeps its amount on screen after the finger is lifted', () => {
   const { Days } = load('src/components/site/sections/Revenue.tsx'), days = Array.from({ length: 14 }, (_, i) => ({ date: `2026-12-${String(i + 1).padStart(2, '0')}`, amount: i === 4 ? 50 : 0 }));
   const view = render(el(Days, { days })), box = view.container.querySelector('.days'), words = () => text(box.querySelector('p'));
@@ -377,6 +452,14 @@ test('tapping a day keeps its amount on screen after the finger is lifted', () =
   fireEvent.pointerDown(view.container.querySelector('g.t-green'), { pointerType: 'touch' }); assert.equal(words(), '5 Dec $50.00');
   fireEvent.pointerLeave(box, { pointerType: 'touch' }); assert.equal(words(), '5 Dec $50.00'); fireEvent.pointerLeave(box, { pointerType: 'mouse' }); assert.match(words(), /^Each block is one day/);
   view.rerender(el(Days, { days: days.map(day => ({ ...day, amount: 0 })) })); assert.ok(view.getByRole('img', { name: 'No confirmed deposits on any of the last 14 days' }));
+});
+
+test('every day with a deposit can also be read and reached without a pointer', () => {
+  const { Days } = load('src/components/site/sections/Revenue.tsx'), days = Array.from({ length: 14 }, (_, i) => ({ date: `2026-12-${String(i + 1).padStart(2, '0')}`, amount: { 4: 50, 9: 0.004, 13: 1234.5 }[i] ?? 0 }));
+  const view = render(el(Days, { days })), list = () => view.container.querySelector('details');
+  assert.equal(text(list().querySelector('summary')), 'Days with a deposit');
+  assert.deepEqual([...list().querySelectorAll('li')].map(li => [text(li.firstChild), text(li.lastChild)]), [['14 Dec', '$1,234.50'], ['10 Dec', '< $0.01'], ['5 Dec', '$50.00']]);
+  for (const none of [null, days.map(day => ({ ...day, amount: 0 }))]) { view.rerender(el(Days, { days: none })); assert.equal(list(), null); } // nothing to list
 });
 
 test('the worked example is arithmetic with example numbers, and says so', () => {
@@ -426,7 +509,7 @@ test('an order cannot be sent on once the sale has closed', () => {
 });
 
 test('two pages that are both kept alive never share the network choice', () => {
-  landing = { projects: [idos()], fetchedAt: now, loading: false, error: false, retry() {} };
+  landing = { projects: [idos()], fetchedAt: now, loading: false, retry() {} };
   const view = render(el('div', null, el(SiteProvider, { key: 1 }), el(SiteProvider, { key: 2 }))), names = [...view.container.querySelectorAll('.networks')].map(group => new Set([...group.querySelectorAll('input')].map(input => input.name)));
   assert.deepEqual(names.map(set => set.size), [1, 1]); assert.notEqual([...names[0]][0], [...names[1]][0]);
 });
@@ -469,10 +552,11 @@ test('the footer names the risk, the test networks and what INFRA cannot do yet'
 const css = ['base', 'chrome', 'hero', 'sections'].map(name => readFileSync(new URL(`../src/styles/${name}.css`, import.meta.url), 'utf8')).join('\n');
 const rule = selector => [...css.matchAll(new RegExp(`(?:^|\\n|[{},]) *${selector.replace(/[.*]/g, '\\$&')} *\\{([^}]*)\\}`, 'g'))].map(match => match[1]).join(';');
 
-test('no text on the public pages is smaller than 12 pixels', () => {
-  const sizes = [...css.matchAll(/font(?:-size)?:\s*([^;}]+)/g)].map(match => match[1]).filter(value => /rem|px/.test(value));
-  assert.ok(sizes.length > 60);
-  for (const value of sizes) { const smallest = Number(/([\d.]+)rem/.exec(value)?.[1] ?? 0) * 16 || Number.parseFloat(/([\d.]+)px/.exec(value)?.[1]); assert.ok(smallest >= 12, value); }
+test('no text on the public pages and in the dashboard is smaller than 12 pixels', () => {
+  const folder = new URL('../src/styles/', import.meta.url), files = readdirSync(folder, { recursive: true }).filter(name => name.endsWith('.css')); assert.ok(files.length > 14, files.join());
+  const sizes = files.flatMap(name => [...readFileSync(new URL(name, folder), 'utf8').matchAll(/font(?:-size)?:\s*([^;}]+)/g)].map(match => [name, match[1]])).filter(([, value]) => /rem|px/.test(value));
+  assert.ok(sizes.length > 160, `${sizes.length} sizes`);
+  for (const [name, value] of sizes) { const smallest = Number(/([\d.]+)rem/.exec(value)?.[1] ?? 0) * 16 || Number.parseFloat(/([\d.]+)px/.exec(value)?.[1]); assert.ok(smallest >= 12, `${name}: ${value}`); }
 });
 
 test('controls are at least 44 pixels tall for a thumb', () => {
@@ -480,6 +564,7 @@ test('controls are at least 44 pixels tall for a thumb', () => {
     for (const [, height] of rule(selector).matchAll(/min-height:\s*(\d+)px/g)) assert.ok(Number(height) >= 44, `${selector}: ${height}px`);
   for (const selector of ['.btn', '.chip', '.networks label', '.segmented label span', '.faq summary']) assert.match(rule(selector), /min-height:\s*\d+px/, selector);
   assert.match(rule('.dock nav a, .dock nav button'), /height: 60px/); assert.match(rule('.range input'), /height: 44px/);
+  const close = [...rule('.cell').matchAll(/(?:width|height):\s*(\d+)px/g)].map(match => Number(match[1])); assert.ok(close.length >= 2 && close.every(size => size >= 44), `the close button of a sheet: ${close}`);
 });
 
 test('a finger on a picture still scrolls the page, and the head of a sheet can be pulled', () => {

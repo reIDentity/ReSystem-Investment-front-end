@@ -1,11 +1,10 @@
-import { catalogueProjectPath, validPublicResponse } from "./public-project";
+import { validPublicResponse } from "./public-project";
 import type { MultichainRevenueResponse, ProjectChainResponse, ProjectSupplyResponse } from "./api.generated";
 import { multichainSaleLimit, multichainState, phaseState, saleStage, SALE_STAGE_LABELS, type PhaseState } from "./multichain-view";
 import type { Project } from "./types";
 import { publishedLandingProject, landingProjectStats } from "./landing-project";
 import { readRevenueSeries, type VerifiedRevenueSeries } from "./revenue-values";
-import { units, percentage } from "./money";
-import { formatUsdEquivalent, type AssetTotals } from "./valuation";
+import { units, type AssetTotals } from "./money";
 import { COMING_SOON_LABEL, isComingSoon } from "./portal";
 
 export const LANDING_REFRESH_MS = 60000;
@@ -14,7 +13,6 @@ const MAX_UINT = 2n ** 256n;
 export const uint = (v: unknown): v is string => typeof v === "string" && /^(0|[1-9][0-9]{0,77})$/.test(v) && BigInt(v) < MAX_UINT;
 const object = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 const zero = (): AssetTotals => ({ REAED: 0n, USDT: 0n });
-export const add = (a: AssetTotals, b: AssetTotals): AssetTotals => ({ REAED: a.REAED + b.REAED, USDT: a.USDT + b.USDT });
 export const valuation = (a: AssetTotals) => a.REAED * 5n + a.USDT * 18n * 10n ** 12n;
 export const publicExplorer = "https://uat.scan.infraworld.org";
 /** One network a project is sold on. A network without a deployment or a confirmed read keeps its unknowns as null. */
@@ -44,7 +42,7 @@ export function landingPriceUsdtAtomic(project: Project | undefined): string | n
   return uint(value) && (!phased || BigInt(value) > 0n) ? value : null;
 }
 
-/** Whitelist only confirmed published records. A corrupt or incomplete page cannot stand in for the catalogue. */
+/** Only confirmed published records count. A corrupt or incomplete page cannot stand in for the catalogue. */
 export async function loadLanding(read: (path: string) => Promise<unknown>, now: () => number = Date.now): Promise<LandingSnapshot> {
   const projects: Project[] = [], ids = new Set<string>(), cursors = new Set<string>();
   let cursor: string | null = null, complete = false;
@@ -83,7 +81,7 @@ export function verifiedLandingProject(project: Project, chain: unknown, revenue
 
 /** Never infer totals from a truncated history, an inconsistent ledger or an old canonical anchor. */
 function infraLandingProject(project: Project, chain: unknown, revenue: unknown, now: number): LandingProject {
-  const read = landingProjectStats(project, chain, revenue, now);
+  const read = landingProjectStats(project, chain, now);
   // The public read of an INFRA project names no phase, but it does say whether the sale is open.
   const stats = { ...read, stage: read.sale === null ? null : SALE_STAGE_LABELS[read.sale === "Open" ? "public" : "closed"] };
   const state = stats.sale !== null ? chain as ProjectChainResponse : null;
@@ -124,17 +122,16 @@ function infraLandingProject(project: Project, chain: unknown, revenue: unknown,
 }
 
 function multichainLandingProject(project: Project, supply: unknown, revenue: unknown, now: number): LandingProject {
-  const empty = { project, chain: null, series: null, stats: landingProjectStats(project, null, null, now), funded: null, claimed: null, reserve: null, last30: null, payments: null, networks: null, month: null, phases: null, approval: false };
+  const empty = { project, chain: null, series: null, stats: landingProjectStats(project, null, now), funded: null, claimed: null, reserve: null, last30: null, payments: null, networks: null, month: null, phases: null, approval: false };
   if (!validPublicResponse("supply", supply) || (supply as ProjectSupplyResponse).projectId !== project.id || (supply as ProjectSupplyResponse).maxFractions !== project.maxFractions) return empty;
   const shared = supply as ProjectSupplyResponse, state = multichainState(shared), { current, limit } = multichainSaleLimit(shared, now);
   const priced = { ...project, currentPhase: current?.name ?? null, phasePriceAtomic: current?.priceUsdtMicros ?? null, phaseRemaining: current?.available ?? "0", reservedBlocks: shared.reservedBlocks };
-  const sold = percentage(state.totalSupply, state.maxFractions);
   const money = multichainRevenue(project, revenue, BigInt(state.totalSupply), now);
   const read = money.series ? revenue as MultichainRevenueResponse : null;
   const networks = shared.chains.map(c => ({ chainId: c.chainId, name: c.name, contract: c.status === "DEPLOYED" ? c.contract : null, explorerUrl: c.status === "DEPLOYED" ? c.explorerUrl : null, open: c.status === "DEPLOYED" && c.saleOpen === true, funded: networkFunded(read, c.chainId) }));
   const month = read?.days.map(d => ({ date: d.date, usdtMicros: BigInt(d.usdtMicros) })) ?? null;
   const phases = shared.phases.map(p => ({ number: p.number, name: p.name, early: p.whitelist, hni: p.requiresHni === true, blocks: p.blocks, left: p.available, priceUsdtMicros: p.priceUsdtMicros, state: phaseState(p, now, state.saleOpen) }));
-  return { ...empty, ...money, networks, month, phases, approval: current?.whitelist === true || current?.requiresHni === true, project: priced, chain: state, stats: { ...empty.stats, sold, soldTitle: `${state.totalSupply} of ${state.maxFractions} shares issued across all networks`, sale: limit > 0n ? "Open" : "Closed", stage: SALE_STAGE_LABELS[saleStage(shared, now)] } };
+  return { ...empty, ...money, networks, month, phases, approval: current?.whitelist === true || current?.requiresHni === true, project: priced, chain: state, stats: { ...empty.stats, sale: limit > 0n ? "Open" : "Closed", stage: SALE_STAGE_LABELS[saleStage(shared, now)] } };
 }
 
 /** One network's share of verified revenue. The per-network list is not part of the shared response check, so it is checked here. */
@@ -167,36 +164,9 @@ export function multichainRevenue(project: Project, revenue: unknown, issued: bi
   return { series, funded: usdt(funded), claimed: usdt(claimed), reserve: usdt(funded - claimed), last30: usdt(BigInt(r.totals.last30DaysUsdtMicros)), payments };
 }
 
-/** All-project figures require all project reads; individual cards may still show their independent verified values. */
-export function landingTotals(rows: LandingProject[] | null) {
-  const sum = (field: "funded" | "claimed" | "reserve" | "last30") => rows && rows.every(p => p[field] !== null) ? rows.reduce((a, p) => add(a, p[field]!), zero()) : null;
-  const states = rows?.every(p => p.chain !== null) ? rows : null;
-  const supply = states?.reduce((a, p) => a + BigInt(p.chain!.totalSupply), 0n), maximum = states?.reduce((a, p) => a + BigInt(p.project.maxFractions), 0n);
-  const open = states?.filter(p => p.stats.sale === "Open") ?? null;
-  const prices = open?.map(p => landingPriceUsdtAtomic(p.project));
-  const minimum = prices?.every(price => price !== null) ? prices.reduce<bigint | null>((a, price) => a === null || BigInt(price) < a ? BigInt(price) : a, null) : null;
-  // Calendar metrics can only combine series covering the same UTC day, with a fresh anchor in every project.
-  const dates = rows?.map(p => p.series?.asOf.slice(0, 10));
-  const seriesReady = rows !== null && rows.every(p => p.series !== null) && new Set(dates).size <= 1;
-  const today = seriesReady ? rows.reduce((a, p) => add(a, p.series!.totals.today), zero()) : null;
-  const days = seriesReady && rows.length ? rows[0].series!.days.map((d, i) => ({ date: d.date, revenue: rows.reduce((a, p) => add(a, p.series!.days[i].revenue), zero()) })) : [];
-  const payments = rows && rows.every(p => p.payments !== null) ? rows.flatMap(p => p.payments!).sort((a, b) => a.at !== undefined && b.at !== undefined && a.at !== b.at ? b.at - a.at : BigInt(a.block) > BigInt(b.block) ? -1 : BigInt(a.block) < BigInt(b.block) ? 1 : a.id.localeCompare(b.id)) : null;
-  const funded = sum("funded"), claimed = sum("claimed"), reserve = sum("reserve");
-  return { funded, claimed, reserve, last30: seriesReady ? sum("last30") : null, today, days, payments,
-    sold: supply !== undefined && maximum && maximum > 0n ? percentage(supply.toString(), maximum.toString()) : "—",
-    open: open?.length ?? null, minimum: minimum === null ? "—" : `$${units(minimum.toString(), 6)}`,
-    claimedPercent: funded && claimed && valuation(funded) > 0n ? Number(valuation(claimed) * 10000n / valuation(funded)) / 100 : null,
-  };
-}
-export const displayMoney = (a: AssetTotals | null) => formatUsdEquivalent(a);
 /** Maximum purchasable now, excluding capacity assigned to other phases. */
 export function purchasableBlocks(row: LandingProject | null) {
   if (!row?.chain || row.stats.sale !== "Open") return 0n;
   const phased = row.project.businessOpportunity || row.project.deploymentMode === "MULTICHAIN";
   return BigInt(phased ? row.project.phaseRemaining ?? "0" : row.chain.remainingSupply);
-}
-
-export function calculatorQuote(row: LandingProject | null, quantity: number, catalogue: readonly Pick<Project, "id">[] = []) {
-  if (!row?.chain || row.stats.sale !== "Open" || !Number.isSafeInteger(quantity) || quantity < 1 || BigInt(quantity) > purchasableBlocks(row)) return null;
-  return { quantity: String(quantity), cost: `$${units((BigInt(row.project.businessOpportunity ? row.project.phasePriceAtomic! : row.project.unitPriceUsdtAtomic) * BigInt(quantity)).toString(), 6)}`, ownership: percentage(String(quantity), row.project.maxFractions) === "0.00%" ? "< 0.01%" : percentage(String(quantity), row.project.maxFractions), href: catalogueProjectPath(row.project, catalogue) };
 }

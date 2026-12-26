@@ -95,6 +95,18 @@ test('large and tiny amounts keep their digits: the total has cents, each networ
   assert.deepEqual(cards(view), [['BNB Smart Chain', 'Live', '123,456,789,012.345678 USDT', '123,456,789.012345 BNB'], ['Ethereum', 'Live', '0.000001 USDT', '0.000001 ETH'], ['TRON', 'Live', '1,034.50 USDT', '184.2 TRX']]);
 });
 
+test('USDT is worth the same whatever number of decimals it is counted in, and what is not known stays unknown', () => {
+  const { amount, usdtSix } = clientRenderer().load('src/components/invest/networks.ts');
+  for (const [value, decimals] of [['150', 2], ['1500000', 6], ['150000000', 8], ['1500000000000000000', 18]]) {
+    assert.deepEqual([usdtSix(value, decimals), amount(value, decimals, 'USDT')], [1500000n, '1.5 USDT'], `${decimals} decimals`);
+    const { view } = open('InvestorWallet', { wallet: loaded({ ...walletOf(value, [network('sepolia', value, decimals)]), usdtTotalDecimals: decimals }) });
+    assert.deepEqual([total(view), cards(view)[0][2]], ['1.50 USDT', '1.50 USDT'], `${decimals} decimals on the page`);
+    cleanup();
+  }
+  assert.equal(usdtSix('1999999999999999999', 18), 1999999n, 'never more than there is');
+  for (const unknown of [null, undefined, '', '-5', '1.5', '1e6']) assert.deepEqual([usdtSix(unknown, 6), amount(unknown, 6, 'USDT')], [null, '—'], String(unknown));
+});
+
 // ---------- Wallet: what to do ----------
 test('Quick actions lead to Deposit, Explore, My earnings, Withdraw and the resale marketplace, which is coming soon (L3)', () => {
   const { view } = open('InvestorWallet'), actions = section(view, 'Quick actions');
@@ -150,10 +162,12 @@ test('an amount that makes no sense is a dash, and a network without a short nam
 test('the address is shown short, and copying always gives the whole one', async () => {
   const copied = [];
   Object.defineProperty(dom.window.navigator, 'clipboard', { configurable: true, value: { writeText: async text => { copied.push(text); } } });
-  const { view, said: messages } = open('InvestorWallet');
-  assert.deepEqual(view.getAllByRole('article').map(card => facts(card).Address), ['0x111111…11abcd', '0x111111…11abcd', 'TSynthet…y12345']);
-  assert.ok(!view.container.innerHTML.includes(address) && !view.container.innerHTML.includes(tron));
-  for (const [name, whole] of [['BNB Smart Chain', address], ['TRON', tron]]) {
+  // BNB Smart Chain and Ethereum usually share one address. Here every network has its own, so none can stand for another unnoticed.
+  const own = [['bsc-testnet', 'BNB Smart Chain', address], ['sepolia', 'Ethereum', `0x${'2'.repeat(36)}9876`], ['tron-nile', 'TRON', tron]];
+  const { view, said: messages } = open('InvestorWallet', { wallet: loaded(walletOf('0', own.map(([key, , whole]) => network(key, '0', 6, '0', { address: whole })))) });
+  assert.deepEqual(view.getAllByRole('article').map(card => facts(card).Address), ['0x111111…11abcd', '0x222222…229876', 'TSynthet…y12345']);
+  for (const [, name, whole] of own) {
+    assert.ok(!view.container.innerHTML.includes(whole));
     const card = view.getByRole('article', { name });
     fireEvent.click(within(card).getByRole('button', { name: 'Copy address' }));
     await waitFor(() => assert.equal(within(card).getByRole('button').textContent, 'Copied ✓'));
@@ -181,6 +195,13 @@ test('Your shares lists every project and network with its shares and leads to t
   ]);
   assert.equal(within(shares).getAllByRole('listitem').length, 6);
   assert.equal(within(shares).getAllByLabelText('Unavailable').length, 1);
+});
+
+test('shares are counted in the unit of their own network, because the contracts of one project can differ', () => {
+  // An older contract counts whole shares, a newer one hundredths of a share. The project itself counts in the finer unit.
+  const mixed = holding('p1', 'Mixed Project', [{ ...chain('bsc-testnet', '2'), unitsPerBlock: 1 }, { ...chain('tron-nile', '150'), unitsPerBlock: 100 }], { totalShares: '350', unitsPerBlock: 100 });
+  const { view } = open('InvestorWallet', { portfolio: loaded(portfolioOf(mixed)) });
+  assert.deepEqual(links(section(view, 'Your shares')).map(([words]) => words), ['Mixed Project BNB Smart Chain 2 shares', 'Mixed Project TRON 1.5 shares']);
 });
 
 test('without shares the page says so and leads to the projects, but only once that is known', () => {
@@ -307,7 +328,7 @@ test('the resale marketplace is announced as coming soon, with two ways on and n
   assert.deepEqual(headings(view), ['H1 Resale marketplace']);
   assert.ok(view.getByText('Buy and sell shares with other investors'));
   assert.ok(view.getByText('Coming soon'));
-  assert.ok(view.getByText('Reselling shares on BNB Smart Chain, Ethereum and TRON is coming soon. Until then, your shares stay in your reID wallet and keep earning.'));
+  assert.ok(view.getByText('Reselling shares on BNB Smart Chain, Ethereum and TRON is coming soon. Until then, your shares stay in your reID wallet and still earn from new deposits.'));
   assert.deepEqual(links(main), [['My earnings', '/invest/earnings'], ['Explore projects', '/invest/explore']]);
   assert.deepEqual([asked.size, said(view, 'alert'), view.queryAllByRole('button').length], [0, [], 0]);
   assert.doesNotMatch(main.textContent, /\d/);

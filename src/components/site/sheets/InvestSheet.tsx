@@ -55,7 +55,7 @@ export function InvestSheet({ open: isOpen }: { open: boolean }) {
       ) : null}
 
       {p.approval ? <p className="note">This phase is for approved investors. You can check your access after you sign in.</p> : null}
-      <p className="note">These are test networks. Check the network in your wallet before you send anything, and send test USDT only.</p>
+      <p className="note">These are test networks. Check the network in your wallet before you send anything, and send test coins only.</p>
       <p className="fine">Investing carries risk, including loss of the amount invested. The resale marketplace is coming soon, and reselling needs a willing buyer.{p.reserved ? ` ${count(p.reserved)} of ${count(p.total)} shares are reserved and not for sale.` : ""}</p>
     </Sheet>
   );

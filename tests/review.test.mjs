@@ -34,6 +34,8 @@ const plain = value => JSON.parse(JSON.stringify(value));
 const wallet = `0x${'1'.repeat(40)}`;
 const approvalOrigin = 'https://app.reidentity.example';
 const APPROVE = /Approve in your reID app or your browser/;
+/** What the API client says when an answer to a transaction never arrived. */
+const LOST = 'The response was interrupted. Your request may have reached the platform. Check this transaction in Activity before starting another; do not repeat an uncertain approval.';
 class PlatformError extends Error { constructor(message, status, code) { super(message); this.status = status; this.code = code; } }
 const link = ({ href, children, ...rest }) => { delete rest.prefetch; return React.createElement('a', { href, ...rest }, children); };
 // Keeps the real close paths: the × button and the guarded flag. "Browser closes dialog" stands for a close the browser
@@ -49,9 +51,11 @@ const holds = (usdt, coin, status = 'ok') => ({ wallet, tronWallet: null, readAt
 const holdings = (extra = {}) => ({ wallet, tronWallet: null, items: [{ projectId: 'p1', title: 'Portal Project', totalShares: '4', chains: [{ chainId: 97, network: 'bsc-testnet', contract: '0xc', shares: '4', claimableAtomic: '1500000', claimedAtomic: '0', usdtDecimals: 6, ...extra }] }] });
 const BUY = { type: 'BUY', projectId: 'p1', chainId: 97, asset: 'USDT', quantity: '4', amountAtomic: '100000000' };
 const CLAIM = { type: 'CLAIM', projectId: 'p1', chainId: 97 };
+/** The amount the platform put into a prepared order. */
+const costs = amountAtomic => ({ review: { amountAtomic } });
 const intent = (id, status, extra = {}) => ({ id, status, approvalUrl: status === 'AWAITING_APPROVAL' ? `${approvalOrigin}/approve/${id}` : null, explorerUrl: null, ...extra });
 
-/** Browser timers that only run when a test runs them. `tick` does not wait for the answers. */
+/** Browser timers that only run when a test runs them. The review starts its timer just after it draws, so `tick` waits for that, but not for the answers. */
 function timers() {
   const intervals = new Map(), timeouts = new Map(); let next = 1;
   const window = {
@@ -62,7 +66,7 @@ function timers() {
   const polls = () => [...intervals.values()].filter(timer => timer.ms === 4000);
   return {
     window, polls,
-    tick: () => act(async () => { for (const timer of polls()) void timer.fn(); }),
+    tick: async () => { await waitFor(() => assert.ok(polls().length, 'the review asks for news')); await act(async () => { for (const timer of polls()) void timer.fn(); }); },
     elapse: ms => act(async () => { for (const [id, timer] of [...timeouts]) if (timer.ms <= ms) { timeouts.delete(id); timer.fn(); } }),
   };
 }
@@ -82,14 +86,15 @@ function review({ command = BUY, resources = {}, answer = async () => intent('t1
   const { api, calls, sent } = platform(answer), notices = [], closed = [];
   const known = { chains: ok(chains), 'multichain/wallet': ok(holds('1000000000', '1000')), 'multichain/portfolio': ok(holdings()), ...resources };
   const { Review } = clientRenderer({
-    './PlatformProvider': { usePlatform: () => ({ approvalOrigin }), useResource: path => (path ? known[path] : ok(undefined)) },
+    './PlatformProvider': { usePlatform: () => ({ approvalOrigin, user: { id: 'u1', name: 'Synthetic QA', wallet } }), useResource: path => (path ? known[path] : ok(undefined)) },
     '../ActionFeedback': { useActionFeedback: () => ({ notify: (message, options) => notices.push([message, options?.kind]), registerDialog: () => () => {} }) },
     './platform/ReidMobile': { ReidApprovalQr: ({ url }) => React.createElement('img', { alt: 'Approval QR', 'data-url': url }) },
     './Modal': { Modal }, 'next/link': link, '@/lib/platform/client': { PlatformError, api }, ...mocks,
   }, {}, clock ?? {}).load('src/components/invest/Review.tsx');
-  const element = () => React.createElement(Review, { command, network: 'BNB Smart Chain', total: '100 USDT', payWith: 'USDT on BNB Smart Chain', onClose: progress => closed.push(progress), ...props });
+  // A page that is left stays in the background, hidden, and is shown again as it was.
+  const element = (mode = 'visible') => React.createElement(React.Activity, { mode }, React.createElement(Review, { command, network: 'BNB Smart Chain', unit: { symbol: 'USDT', decimals: 6 }, payWith: 'USDT on BNB Smart Chain', onClose: progress => closed.push(progress), ...props }));
   const view = render(element());
-  return { view, calls, sent, notices, closed, again: () => view.rerender(element()) };
+  return { view, calls, sent, notices, closed, again: mode => view.rerender(element(mode)) };
 }
 
 /** A project page, so a closed review can be picked up again from the note in its checkout. */
@@ -125,6 +130,11 @@ const facts = view => [...view.container.querySelectorAll('.iv-review dl.facts >
 /** Every step with its state and the words under it. */
 const steps = view => [...view.container.querySelectorAll('ol.iv-steps li')].map(li => [li.className.replace('is-', ''), li.querySelector('span').childNodes[0].textContent, li.querySelector('small')?.textContent ?? null]);
 const waitingNote = view => view.queryByText(/waiting for approval –/)?.textContent ?? null;
+/** What the review says went wrong, or asks. */
+const told = view => view.queryByRole('alert')?.querySelector('p').textContent.trim() ?? null;
+const paths = calls => calls.map(call => call.path.replace('multichain/transactions', 'orders'));
+/** Closes a review that is still waiting, past its question. */
+const leave = view => { press(view, 'Close dialog'); press(view, 'Close'); absent(view.queryByRole('dialog')); };
 const ready = view => waitFor(() => assert.ok(view.getByText(APPROVE)));
 
 // ---------- Before anything is sent (Q4) ----------
@@ -164,8 +174,23 @@ test('pressing "Send to reID" twice sends one request', async () => {
   absent(view.queryByRole('button', { name: /^Send to reID/ }));
 });
 
+test('a double tap on "Try again" or on a new price goes on once', async () => {
+  const twice = button => act(async () => { button.click(); button.click(); });
+  const { view, sent } = review({ answer: async (path, options, n) => {
+    if (path.endsWith('/submit')) return intent('t1', 'AWAITING_APPROVAL', costs('101000000'));
+    if (!n) throw new PlatformError(LOST, 503);
+    return intent('t1', 'CREATED', costs('101000000'));
+  } });
+  send(view);
+  await twice(await view.findByRole('button', { name: 'Try again' }));
+  assert.deepEqual(paths(sent()), ['orders', 'orders']);
+  await twice(view.getByRole('button', { name: /^Send to reID/ }));
+  await ready(view);
+  assert.deepEqual(paths(sent()), ['orders', 'orders', 'orders/t1/submit']);
+});
+
 test('an order without its own words for payment still says what is paid, and an unknown total is a dash', () => {
-  const words = (command, extra = {}) => { const { view } = review({ command, props: { total: undefined, payWith: undefined, ...extra } }); const rows = facts(view); cleanup(); return rows; };
+  const words = (command, extra = {}) => { const { view } = review({ command, props: { unit: undefined, payWith: undefined, ...extra } }); const rows = facts(view); cleanup(); return rows; };
   assert.deepEqual(words({ ...BUY, quantity: '1234567' }), ['Shares: 1,234,567', 'Pay with: USDT on BNB Smart Chain', 'Total: —']);
   assert.deepEqual(words({ ...BUY, quantity: '1', asset: 'NATIVE' }), ['Shares: 1', 'Pay with: BNB on BNB Smart Chain', 'Total: —']);
   const { view } = review({ command: { ...BUY, asset: 'NATIVE', quantity: '1' }, resources: { chains: ok(undefined) }, props: { payWith: undefined, network: '' } });
@@ -186,11 +211,226 @@ test('the review keeps the total shown at Buy when a coin quote refreshes', () =
   assert.equal(view.container.querySelector('.iv-review__total dd').textContent, '0.16 BNB', 'not "—" after the 15-second refresh');
 });
 
+// ---------- What is on screen is what is sent ----------
+test('nothing that changes on the page behind an open review changes the order', async () => {
+  const { view, sent } = project();
+  buy(view);
+  fireEvent.change(view.getByLabelText('Share quantity'), { target: { value: '10' } });
+  fireEvent.click(view.getByRole('radio', { name: 'BNB' }));
+  assert.match(view.container.querySelector('.iv-pay__go button.btn').textContent, /^Buy 10 shares · 0\.4 BNB/);
+  buy(view);
+  assert.ok(view.getByRole('dialog', { name: 'Buy 4 shares' }), 'pressing Buy again opens nothing over it');
+  assert.deepEqual(facts(view), ['Shares: 4', 'Pay with: USDT on BNB Smart Chain', 'Total: 100 USDT']);
+  send(view);
+  await ready(view);
+  assert.deepEqual(sent().map(call => plain(call.body)), [BUY]);
+});
+
+test('a second request never opens over a review, so the one on screen is the one that is sent', async () => {
+  const two = holdings();
+  two.items[0].chains.push({ chainId: TRON.chainId, network: TRON.network, contract: '0xd', shares: '1', claimableAtomic: '250000', claimedAtomic: '0', usdtDecimals: 6 });
+  const { view, sent } = project({ portfolio: two });
+  press(view, 'Claim 1.5 USDT on BNB Smart Chain');
+  press(view, 'Claim 0.25 USDT on TRON');
+  assert.deepEqual(facts(view), ['Network: BNB Smart Chain', 'Earnings to claim: 1.5 USDT']);
+  send(view);
+  await ready(view);
+  assert.deepEqual(sent().map(call => plain(call.body)), [CLAIM]);
+});
+
+test('a higher price is asked about before anything goes to reID, and a lower one only shows the new total', async () => {
+  const { view, sent } = review({ answer: async path => intent('t1', path.endsWith('/submit') ? 'AWAITING_APPROVAL' : 'CREATED', costs('101000000')) });
+  send(view);
+  await waitFor(() => assert.equal(told(view), 'The price has gone up since you chose Buy. This order now costs 101 USDT. Nothing has been sent to reID yet.'));
+  assert.equal(facts(view).at(-1), 'Total: 101 USDT');
+  assert.deepEqual(steps(view), [['active', 'Buy 4 shares', 'Ready for your review']]);
+  assert.equal(view.getByRole('dialog').dataset.guarded, 'false', 'nothing is waiting in reID, so it closes at once');
+  assert.deepEqual(paths(sent()), ['orders']);
+  send(view);
+  await ready(view);
+  assert.deepEqual(paths(sent()), ['orders', 'orders/t1/submit'], 'the prepared order itself is sent, not a new one');
+  assert.equal(facts(view).at(-1), 'Total: 101 USDT');
+  cleanup();
+  for (const [cost, shown] of [['99000000', 'Total: 99 USDT'], ['100000000', 'Total: 100 USDT'], [null, 'Total: 100 USDT']]) {
+    const same = review({ answer: async path => intent('t1', path.endsWith('/submit') ? 'AWAITING_APPROVAL' : 'CREATED', costs(cost)) });
+    send(same.view);
+    await ready(same.view);
+    assert.equal(facts(same.view).at(-1), shown);
+    cleanup();
+  }
+});
+
+test('an order whose new price was not agreed to is never sent, and still asks when it is picked up again', async () => {
+  const { view, sent } = project({ answer: async path => intent('t1', path.endsWith('/submit') ? 'AWAITING_APPROVAL' : 'CREATED', costs('101000000')) });
+  buy(view);
+  send(view);
+  await waitFor(() => assert.match(told(view), /now costs 101 USDT/));
+  press(view, 'Close dialog');
+  absent(view.queryByRole('dialog'), 'without a question');
+  assert.equal(waitingNote(view), 'Purchase waiting for approval – Continue');
+  press(view, 'Continue');
+  assert.match(told(view), /now costs 101 USDT/);
+  assert.deepEqual(paths(sent()), ['orders']);
+  send(view);
+  await ready(view);
+  assert.deepEqual(paths(sent()), ['orders', 'orders/t1/submit'], 'the shares it holds are used, no second order is made');
+  cleanup();
+  // Closed while the platform was still preparing it, there is nobody left to agree.
+  let release;
+  const gone = project({ answer: path => (path.endsWith('/submit') ? intent('t1', 'AWAITING_APPROVAL') : new Promise(resolve => { release = () => resolve(intent('t1', 'CREATED', costs('101000000'))); })) });
+  buy(gone.view);
+  send(gone.view);
+  await waitFor(() => assert.equal(gone.calls.length, 1));
+  leave(gone.view);
+  await act(async () => { release(); });
+  assert.deepEqual(paths(gone.sent()), ['orders']);
+});
+
+test('an order prepared for another account is not sent to reID', async () => {
+  const other = `0x${'2'.repeat(40)}`;
+  const { view, sent } = review({ answer: async () => intent('t1', 'CREATED', { walletAddress: other }) });
+  send(view);
+  await waitFor(() => assert.equal(told(view), 'Another account is signed in now, so nothing was sent to reID. Reload this page to go on.'));
+  press(view, 'Try again');
+  await waitFor(() => assert.match(told(view) ?? '', /^Another account/));
+  assert.deepEqual(paths(sent()), ['orders']);
+  cleanup();
+  const mixed = `0x${'aB'.repeat(20)}`;
+  const own = review({ answer: async path => intent('t1', path.endsWith('/submit') ? 'AWAITING_APPROVAL' : 'CREATED', { walletAddress: mixed.toLowerCase() }), mocks: { './PlatformProvider': { usePlatform: () => ({ approvalOrigin, user: { wallet: mixed } }), useResource: () => ok(undefined) } } });
+  send(own.view);
+  await ready(own.view);
+});
+
+// ---------- Trying again never buys twice ----------
+test('after a lost answer, trying again asks for the same order', async () => {
+  // The platform prepared the order, but the page never heard of it.
+  const { view, sent } = review({ answer: async (path, options, n) => { if (path === 'multichain/transactions' && !n) throw new PlatformError(LOST, 503); return intent('t1', path.endsWith('/submit') ? 'AWAITING_APPROVAL' : 'CREATED'); } });
+  send(view);
+  await waitFor(() => assert.equal(told(view), LOST));
+  press(view, 'Try again');
+  await ready(view);
+  assert.deepEqual(paths(sent()), ['orders', 'orders', 'orders/t1/submit']);
+  assert.equal(sent()[1].key, sent()[0].key, 'the platform answers a known key with the order it already has');
+  assert.deepEqual(plain(sent()[1].body), BUY);
+});
+
+test('an order that may have reached reID is never made again: trying again shows what became of it', async () => {
+  for (const [status, words] of [['AWAITING_APPROVAL', APPROVE], ['BROADCAST', 'Processing. This usually takes under a minute.'], ['INDEXED', /^All done\./], ['REJECTED', /^Rejected: nothing was charged\./]]) {
+    // The answer is lost on its way back. Meanwhile the investor may have approved or rejected the order in the reID app.
+    const { view, sent, notices } = review({ answer: async (path, options, n) => { if (!path.endsWith('/submit')) return intent('t1', 'CREATED'); if (!n) throw new PlatformError(LOST, 503); return intent('t1', status); } });
+    send(view);
+    await waitFor(() => assert.equal(told(view), LOST));
+    press(view, 'Try again');
+    await waitFor(() => assert.ok(view.getByText(words)));
+    assert.deepEqual(paths(sent()), ['orders', 'orders/t1/submit', 'orders/t1/submit'], status);
+    assert.equal(notices.length, status === 'INDEXED' ? 1 : 0);
+    cleanup();
+  }
+  // The same for the spending approval: once it is known to be done, the purchase follows.
+  let purchases = 0;
+  const { view, sent } = review({ answer: async (path, options, n) => {
+    if (options.body?.type === 'BUY') { if (!purchases++) throw new PlatformError('Allow USDT first', 400, 'MC_APPROVE_USDT'); return intent('buy-1', 'AWAITING_APPROVAL'); }
+    if (options.body) return intent('allow-1', 'CREATED');
+    if (!n) throw new PlatformError(LOST, 503);
+    return intent('allow-1', 'CONFIRMED');
+  } });
+  send(view);
+  await waitFor(() => assert.equal(told(view), LOST));
+  press(view, 'Try again');
+  await ready(view);
+  assert.deepEqual(steps(view).map(([state]) => state), ['done', 'active']);
+  assert.deepEqual(sent().map(call => call.body?.type ?? 'submit'), ['BUY', 'APPROVE_USDT', 'submit', 'submit', 'BUY']);
+});
+
+test('an order that could not be handed to reID keeps its place, also when the review was closed in between', async () => {
+  let down = true;
+  const { view, sent } = project({ answer: async path => { if (!path.endsWith('/submit')) return intent('t1', 'CREATED'); if (down) throw new PlatformError('reID could not be reached.', 503, 'REID_UNAVAILABLE'); return intent('t1', 'AWAITING_APPROVAL'); } });
+  buy(view);
+  send(view);
+  await waitFor(() => assert.equal(told(view), 'reID could not be reached.'));
+  press(view, 'Close dialog');
+  absent(view.queryByRole('dialog'));
+  assert.equal(waitingNote(view), 'Purchase waiting for approval – Continue', 'its shares are held, and a new order would be refused');
+  press(view, 'Continue');
+  assert.equal(told(view), 'reID could not be reached.');
+  down = false;
+  press(view, 'Try again');
+  await ready(view);
+  assert.deepEqual(paths(sent()), ['orders', 'orders/t1/submit', 'orders/t1/submit']);
+});
+
+test('an order the platform took back from reID can be sent again', async () => {
+  const clock = timers();
+  const { view, sent } = review({ clock, answer: async (path, options) => intent('t1', !options.method ? 'CREATED' : path.endsWith('/submit') ? sent().length > 2 ? 'AWAITING_APPROVAL' : 'SUBMITTING' : 'CREATED') });
+  send(view);
+  await waitFor(() => assert.ok(view.getByText('Processing. This usually takes under a minute.')));
+  await clock.tick();
+  assert.equal(told(view), 'Nothing has been sent to reID yet.');
+  assert.equal(clock.polls().length, 0);
+  send(view);
+  await ready(view);
+  assert.deepEqual(paths(sent()), ['orders', 'orders/t1/submit', 'orders/t1/submit']);
+});
+
+test('an order that ran out before it was sent is replaced by a new one, whose price is asked about again', async () => {
+  const over = 'This request expired. Start again to get a fresh price.';
+  const { view, sent } = review({ answer: async (path, options, n) => {
+    if (path === 'multichain/transactions') return intent(`t${n + 1}`, 'CREATED', costs(n ? '102000000' : '101000000'));
+    if (path.includes('/t1/')) throw new PlatformError(over, 400, 'MC_EXPIRED');
+    return intent('t2', 'AWAITING_APPROVAL', costs('102000000'));
+  } });
+  send(view);
+  await waitFor(() => assert.match(told(view) ?? '', /now costs 101 USDT/));
+  send(view);
+  await waitFor(() => assert.equal(told(view), over));
+  press(view, 'Try again');
+  await waitFor(() => assert.match(told(view) ?? '', /now costs 102 USDT/), 'agreeing to 101 is not agreeing to 102');
+  send(view);
+  await ready(view);
+  assert.deepEqual(paths(sent()), ['orders', 'orders/t1/submit', 'orders', 'orders/t2/submit']);
+  assert.notEqual(sent()[2].key, sent()[0].key);
+});
+
+test('while an order is still on its way after its review was closed, Buy waits', async () => {
+  let release;
+  const slow = answer => path => (path.endsWith('/submit') ? intent('t1', 'AWAITING_APPROVAL') : new Promise((resolve, reject) => { release = () => answer(resolve, reject); }));
+  const buying = view => { const button = view.container.querySelector('.iv-pay__go button.btn'); return [button.disabled, document.getElementById(button.getAttribute('aria-describedby')).textContent.split('.')[0]]; };
+  const free = [false, "You'll approve in reID"], held = [true, 'Your last order is still on its way to reID'];
+  const { view, sent } = project({ portfolio: holdings(), answer: slow(resolve => resolve(intent('t1', 'CREATED'))) });
+  assert.deepEqual(buying(view), free);
+  buy(view);
+  send(view);
+  await waitFor(() => assert.equal(sent().length, 1));
+  leave(view);
+  assert.deepEqual(buying(view), held);
+  buy(view);
+  absent(view.queryByRole('dialog'));
+  await act(async () => { release(); });
+  assert.deepEqual(buying(view), free, 'it has arrived, and the platform refuses a second one while it waits');
+  // A claim buys nothing, so it does not hold up a purchase.
+  press(view, 'Claim 1.5 USDT on BNB Smart Chain');
+  send(view);
+  await waitFor(() => assert.equal(sent().length, 3));
+  leave(view);
+  assert.deepEqual(buying(view), free);
+  cleanup();
+  // The same after a refusal. And no spending approval is asked for behind a closed review.
+  const refused = project({ answer: slow((resolve, reject) => reject(new PlatformError('Allow USDT first', 400, 'MC_APPROVE_USDT'))) });
+  buy(refused.view);
+  send(refused.view);
+  await waitFor(() => assert.equal(refused.sent().length, 1));
+  leave(refused.view);
+  assert.deepEqual(buying(refused.view), held);
+  await act(async () => { release(); });
+  assert.deepEqual(buying(refused.view), free);
+  assert.deepEqual(refused.sent().map(call => call.body?.type), ['BUY']);
+});
+
 // ---------- The USDT spending approval ----------
 test('buying with USDT adds the one-time spending approval by itself, then buys', async () => {
   const clock = timers(); let approval = 'AWAITING_APPROVAL', purchase = 'AWAITING_APPROVAL';
   const command = { type: 'BUY', projectId: 'p1', chainId: TRON.chainId, asset: 'USDT', quantity: '1', amountAtomic: '25000000', referralCode: 'FRIEND77' };
-  const { view, calls, sent, notices } = review({ command, clock, props: { network: 'TRON', total: '25 USDT', payWith: 'USDT on TRON' }, answer: async (path, options, n) => {
+  const { view, calls, sent, notices } = review({ command, clock, props: { network: 'TRON', payWith: 'USDT on TRON' }, answer: async (path, options, n) => {
     if (path === 'multichain/transactions' && options.body.type === 'APPROVE_USDT') return intent('allow-1', 'CREATED');
     if (path === 'multichain/transactions' && n === 0) throw new PlatformError('Allow USDT first', 400, 'MC_APPROVE_USDT');
     if (path === 'multichain/transactions') return intent('buy-1', 'CREATED');
@@ -284,6 +524,37 @@ test('a waiting request is asked about every four seconds until its end, and a f
   assert.equal(clock.polls().length, 0, 'nothing is asked after the end');
 });
 
+test('however often the page behind it is drawn, a waiting review keeps asking in the same rhythm', async () => {
+  const clock = timers();
+  const { view, again } = review({ clock });
+  send(view);
+  await ready(view);
+  await waitFor(() => assert.equal(clock.polls().length, 1));
+  const [timer] = clock.polls();
+  for (let i = 0; i < 5; i++) again();
+  assert.equal(clock.polls().length, 1);
+  assert.ok(clock.polls()[0] === timer, 'a timer that starts anew with every drawing might never get to ask');
+});
+
+test('a page that was left just as the spending approval went through goes on with the purchase once it is back', async () => {
+  const clock = timers(); let purchases = 0, approve;
+  const { view, sent, again } = review({ clock, answer: async (path, options) => {
+    if (options.body?.type === 'BUY') { if (!purchases++) throw new PlatformError('Allow USDT first', 400, 'MC_APPROVE_USDT'); return intent('buy-1', 'AWAITING_APPROVAL'); }
+    if (path.endsWith('/submit')) return new Promise(resolve => { approve = () => resolve(intent('allow-1', 'CONFIRMED')); });
+    return intent('allow-1', options.body ? 'CREATED' : 'CONFIRMED');
+  } });
+  send(view);
+  await waitFor(() => assert.ok(approve));
+  again('hidden');
+  await act(async () => approve());
+  assert.equal(purchases, 1, 'nothing is bought behind a page that was left');
+  again('visible');
+  await clock.tick();
+  await ready(view);
+  assert.deepEqual(steps(view).map(([state]) => state), ['done', 'active']);
+  assert.deepEqual(sent().map(call => call.body?.type ?? 'submit'), ['BUY', 'APPROVE_USDT', 'submit', 'BUY']);
+});
+
 test('a slow answer is not asked for twice, so the next step starts once and the end is announced once', async () => {
   const clock = timers(), answers = []; let purchases = 0;
   const { view, calls, sent, notices } = review({ clock, answer: async (path, options) => {
@@ -358,7 +629,8 @@ test('a transaction that is being checked says where to find it, and an unknown 
 });
 
 test('only a reID address is offered for the approval', async () => {
-  for (const approvalUrl of ['https://attacker.example/approve/t1', 'http://app.reidentity.example/approve/t1', 'javascript:alert(1)', 'https://user:secret@app.reidentity.example/approve/t1', null]) {
+  const named = part => { const url = new URL(`${approvalOrigin}/approve/t1`); url[part] = 'x'; return url.href; };
+  for (const approvalUrl of ['https://attacker.example/approve/t1', 'http://app.reidentity.example/approve/t1', 'javascript:alert(1)', named('username'), named('password'), null]) {
     const { view } = review({ answer: async () => intent('t1', 'AWAITING_APPROVAL', { approvalUrl }) });
     send(view);
     await waitFor(() => assert.ok(view.getByText('Preparing the request for reID…')));
@@ -624,7 +896,8 @@ test('in the real sheet, Escape, the backdrop and × close a summary at once, an
 });
 
 // ---------- An ended session ----------
-test('a session that ends in the middle closes everything and asks nothing more', async () => {
+/** The project page with the real client and the real session check. `end` ends the session on the platform. */
+async function signedIn() {
   const clock = timers(), requests = []; let expired = false;
   const session = { authenticated: true, kind: 'investor', csrfToken: 'synthetic-csrf', user: { id: 'u1', walletAddress: wallet, kycStatus: 'approved' } };
   const page = { 'projects/p1': { id: 'p1', title: 'Portal Project', description: 'A synthetic project.', deploymentMode: 'MULTICHAIN', maxFractions: '1000', minBlocks: 4, listingStatus: 'LIVE', media: [] },
@@ -646,18 +919,35 @@ test('a session that ends in the middle closes everything and asks nothing more'
   const user = { id: 'u1', name: 'Synthetic QA', wallet, kycStatus: 'approved' };
   const view = render(React.createElement(SWRConfig, { value: { provider: () => new Map(), dedupingInterval: 0 } }, React.createElement(PlatformProvider, { user, live: true, portal: true, approvalOrigin, initialSession: session }, React.createElement(InvestorProduct, { id: 'p1' }))));
   await waitFor(() => assert.equal(view.container.querySelector('.iv-pay__go button.btn')?.textContent, 'Buy 4 shares · 100 USDT'));
-  buy(view);
-  send(view);
-  await ready(view);
-  const order = requests.find(([method]) => method === 'POST');
-  assert.equal(order[1], 'multichain/transactions');
-  assert.equal(order[2]['X-CSRF-Token'], 'synthetic-csrf');
-  assert.match(order[2]['Idempotency-Key'], /^[0-9a-f-]{36}$/);
-  expired = true;
-  await clock.tick();
+  return { view, clock, orders: () => requests.filter(([method]) => method === 'POST'), end: () => { expired = true; } };
+}
+const ended = async view => {
   await waitFor(() => assert.ok(view.getByRole('heading', { name: 'Your session has ended' })));
   absent(view.queryByRole('dialog'));
   absent(view.queryByText('Portal Project'), 'nothing private stays on screen');
-  assert.equal(clock.polls().length, 0);
   assert.equal(view.getByRole('link', { name: 'Connect with reID' }).getAttribute('href'), '/invest');
+};
+
+test('a session that ends in the middle closes everything and asks nothing more', async () => {
+  const { view, clock, orders, end } = await signedIn();
+  buy(view);
+  send(view);
+  await ready(view);
+  const [order] = orders();
+  assert.equal(order[1], 'multichain/transactions');
+  assert.equal(order[2]['X-CSRF-Token'], 'synthetic-csrf');
+  assert.match(order[2]['Idempotency-Key'], /^[0-9a-f-]{36}$/);
+  end();
+  await clock.tick();
+  await ended(view);
+  assert.equal(clock.polls().length, 0);
+});
+
+test('a session that ended while the summary was open sends no order', async () => {
+  const { view, orders, end } = await signedIn();
+  buy(view);
+  end();
+  send(view);
+  await ended(view);
+  assert.deepEqual(orders(), []);
 });

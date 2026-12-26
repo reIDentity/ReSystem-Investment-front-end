@@ -429,11 +429,14 @@ export function createSculpture(canvas: HTMLCanvasElement, { layout, ground, sal
   };
   for (const [name, f] of Object.entries(events)) canvas.addEventListener(name, f as EventListener);
 
-  // Now and then, at rest, the sculpture takes a breath.
+  // Soon after it has settled at the top of the page, the sculpture takes a breath, to show that it can be touched.
+  // Only one: nothing should keep moving by itself next to text people are reading, and it lets a phone rest.
+  let breathed = false;
   const breath = setInterval(() => {
-    if (!visible || document.hidden || now > 0.05 || intro < 1 || touched || drag || waves.length) return;
+    if (breathed || !visible || document.hidden || now > 0.05 || intro < 1 || touched || drag || waves.length) return;
+    breathed = true;
     wave({ at: spots[0][Math.floor(Math.random() * 100)], side: [0, 0, 1] }, 0.42);
-  }, 4200);
+  }, 2600);
 
   // Work out the light of later shapes in small steps, ahead of time.
   let next = 1;
@@ -452,6 +455,7 @@ export function createSculpture(canvas: HTMLCanvasElement, { layout, ground, sal
     resize,
     scroll(p, jump = false) {
       goal = stopAt(p);
+      if (goal > 0.05) breathed = false;
       if (jump) { now = goal; if (goal > 0.2) intro = 1; }
       wake();
     },

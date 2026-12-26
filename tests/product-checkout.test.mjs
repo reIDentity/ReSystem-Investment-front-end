@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import React from 'react';
 import { clientRenderer } from './client-renderer.mjs';
-import { BUY_BLOCK_LABELS, buyBlock, earlyAccessAnswer, phasedView, priceHold } from '../src/lib/platform/multichain-view.ts';
+import { BUY_BLOCK_LABELS, buyBlock, currentPhase, earlyAccessAnswer, isOpen, multichainSaleLimit, priceHold } from '../src/lib/platform/multichain-view.ts';
 import { COMING_SOON_NOTICE, HNI_NOTICE, KYC_NOTICE } from '../src/lib/platform/portal.ts';
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://investor.example.invalid/invest/products/p1' });
@@ -36,6 +36,7 @@ const ok = data => ({ data, error: undefined, isLoading: false });
 const failed = (message = 'We could not load this right now.', data) => ({ data, error: new Error(message), isLoading: false });
 const loading = { data: undefined, error: undefined, isLoading: true };
 
+const phaseOf = (extra = {}) => ({ number: 1, name: 'Seed', status: 'ACTIVE', whitelist: false, blocks: '1000', sold: '0', reserved: '0', available: '100', priceUsdtMicros: '25000000', startsAt: null, endsAt: null, tier: 'SEED', requiresHni: false, ...extra });
 /** What the wallet holds on each network. By default 1,000 USDT and one whole coin. */
 const holds = (chain, { usdt = '1000000000', coin = String(10n ** BigInt(chain.nativeDecimals)), usdtDecimals = 6, coinDecimals = chain.nativeDecimals, status = 'ok' } = {}) => ({ chainId: chain.chainId, network: chain.network, name: chain.name, status, usdt: { balanceAtomic: usdt, decimals: usdtDecimals }, native: { symbol: chain.nativeSymbol, balanceAtomic: coin, decimals: coinDecimals } });
 const walletOf = (...networks) => ok({ wallet, tronWallet: null, readAt: '2026-12-25T10:00:00Z', usdtTotalAtomic: '1000000000', usdtTotalDecimals: 6, complete: true, networks });
@@ -43,7 +44,7 @@ const walletOf = (...networks) => ok({ wallet, tronWallet: null, readAt: '2026-1
 /** The whole project page with live-looking data. `legacy` drops every portal field, as an older backend does. */
 function checkout({ project = {}, phase = {}, supply = {}, chains = [BNB], sale = () => ({}), balances, kycStatus = 'approved', session = null, portal = true, legacy = false, quote = {}, choice = {}, api, clock } = {}) {
   const without = (value, keys) => (legacy ? Object.fromEntries(Object.entries(value).filter(([key]) => !keys.includes(key))) : value);
-  const current = without({ number: 1, name: 'Seed', status: 'ACTIVE', whitelist: false, blocks: '1000', sold: '0', reserved: '0', available: '100', priceUsdtMicros: '25000000', startsAt: null, endsAt: null, tier: 'SEED', requiresHni: false, ...phase }, ['requiresHni', 'tier']);
+  const current = without(phaseOf(phase), ['requiresHni', 'tier']);
   const resources = {
     'projects/p1': ok(without({ id: 'p1', title: 'Portal Project', description: 'A synthetic project.', deploymentMode: 'MULTICHAIN', maxFractions: '1000', minBlocks: 4, listingStatus: 'LIVE', media: [], ...project }, ['minBlocks', 'listingStatus'])),
     'projects/p1/supply': ok({ projectId: 'p1', maxFractions: '1000', reservedBlocks: '0', saleable: '1000', sold: '0', pendingReservations: '0', available: '1000', issuedOnChains: '0',
@@ -295,17 +296,75 @@ test('early-access answers apply only to the same active early-access phase', ()
   assert.equal(buyBlock('kyc', false), 'kyc');
   assert.equal(buyBlock(null, undefined), null);
   assert.equal(BUY_BLOCK_LABELS.kyc, 'Verify your identity to buy');
-  const supply = { projectId: 'p', maxFractions: '10', reservedBlocks: '0', sold: '0', available: '10', chains: [], phases: [] };
-  assert.equal('walletApproved' in phasedView(supply, 0), false);
-  assert.equal(phasedView(supply, 0, false).walletApproved, false);
+});
+
+// ---------- The phase that sells ----------
+test('with early access and the public sale both open, everything on screen belongs to the public one, as every purchase does', () => {
+  const early = phaseOf({ number: 1, name: 'Early', whitelist: true, requiresHni: true, blocks: '300', available: '300', priceUsdtMicros: '20000000' });
+  const everyone = { number: 2, name: 'Public', blocks: '500', sold: '440', available: '60' };
+  const both = extra => ({ phase: { ...everyone, ...extra }, supply: { sold: '440', available: '560', phases: [early, phaseOf({ ...everyone, ...extra })] } });
+  const { view } = checkout(both());
+  assert.deepEqual(facts(view), { 'Price per share': '25 USDT', 'Left in this phase': '60 shares', 'Minimum order': '4 shares', 'Network fee': 'Extra, in BNB' });
+  assert.deepEqual(stops(view), [], 'nobody needs to be an HNI investor or approved for early access');
+  assert.equal(buyButton(view).textContent, 'Buy 4 shares · 100 USDT');
+  assert.equal(buyButton(view).disabled, false);
+  type(view, '61');
+  assert.equal(problem(view), 'Choose up to 60 shares.');
+  cleanup();
+  // The platform goes on selling from the public phase once that is sold out. So nothing can be bought, whatever early access has left.
+  const out = checkout(both({ sold: '500', available: '0' })).view;
+  assert.deepEqual(stops(out), [NOTHING_ON_SALE]);
+  assert.equal(buyButton(out).disabled, true);
+});
+
+test('the page picks the same phase as the platform, whichever phases run, are paused, sold out, for early access or for HNI investors', () => {
+  const now = Date.parse('2026-12-26T12:00:00Z'), before = '2026-12-01T00:00:00Z', at = '2026-12-26T12:00:00.000Z', after = '2027-01-31T00:00:00Z';
+  /** The platform's own rule: activePhase in src/multichain/service.ts of the backend, which reads the phases by number. */
+  const platform = phases => {
+    const open = [...phases].sort((a, b) => a.number - b.number).filter(p => p.status === 'ACTIVE' && (!p.startsAt || new Date(p.startsAt) <= new Date(now)) && (!p.endsAt || new Date(p.endsAt) > new Date(now)));
+    return open.find(p => !p.whitelist) ?? open[0];
+  };
+  const chains = [{ status: 'DEPLOYED', saleOpen: true }], kinds = [];
+  for (const status of ['DRAFT', 'ACTIVE', 'PAUSED', 'CLOSED']) for (const whitelist of [true, false]) for (const requiresHni of [true, false]) for (const available of ['0', '10'])
+    for (const [startsAt, endsAt] of [[null, null], [before, null], [null, after], [before, after], [after, null], [null, before], [at, null], [null, at]]) kinds.push({ status, whitelist, requiresHni, available, startsAt, endsAt });
+  const wrong = [], chosen = new Set();
+  for (const a of kinds) for (const b of kinds) {
+    const one = { ...a, number: 1 }, two = { ...b, number: 2 }, expected = platform([one, two]);
+    for (const phases of [[one, two], [two, one]]) {
+      const picked = currentPhase({ phases }, now), { limit } = multichainSaleLimit({ chains, phases }, now);
+      chosen.add(expected?.number ?? 'none');
+      // With no phase open the platform refuses every purchase, so whichever one the page shows, it sells nothing.
+      if (expected ? picked !== expected || limit !== BigInt(expected.available) : limit !== 0n) wrong.push(JSON.stringify(phases));
+    }
+  }
+  assert.deepEqual([wrong.length, wrong[0]], [0, undefined]);
+  assert.deepEqual([...chosen].sort(), [1, 2, 'none']);
+  // Phases go by their number, not by the order they arrive in.
+  const list = [3, 1, 2].map(number => phaseOf({ number }));
+  assert.equal(currentPhase({ phases: list }, now).number, 1);
+  assert.deepEqual(list.map(phase => phase.number), [3, 1, 2], 'the answer itself is left alone');
+});
+
+test('a phase whose dates cannot be read never counts as open', () => {
+  const now = Date.parse('2026-12-26T12:00:00Z'), chains = [{ status: 'DEPLOYED', saleOpen: true }];
+  for (const dates of [{ startsAt: 'soon' }, { endsAt: 'later' }, { startsAt: 'soon', endsAt: 'later' }]) {
+    const odd = phaseOf({ number: 1, ...dates });
+    assert.equal(isOpen(odd, now), false);
+    assert.equal(multichainSaleLimit({ chains, phases: [odd] }, now).limit, 0n);
+    assert.equal(currentPhase({ phases: [odd, phaseOf({ number: 2, whitelist: true })] }, now).number, 2, 'another phase that does run is the one');
+    const { view } = checkout({ phase: dates });
+    assert.deepEqual(stops(view), [NOTHING_ON_SALE]);
+    assert.equal(buyButton(view).disabled, true);
+    cleanup();
+  }
 });
 
 // ---------- What it costs and how it is paid (Q7) ----------
 test('the price, what is left, the minimum, the fee and how long the price is held are said before Buy', () => {
-  const { view } = checkout({ phase: { available: '1250' }, project: { maxFractions: '10000' }, supply: { maxFractions: '10000', available: '10000' } });
+  const { view } = checkout({ phase: { blocks: '2000', available: '1250' }, project: { maxFractions: '10000' }, supply: { maxFractions: '10000', available: '10000' } });
   assert.deepEqual(facts(view), { 'Price per share': '25 USDT', 'Left in this phase': '1,250 shares', 'Minimum order': '4 shares', 'Network fee': 'Extra, in BNB' });
   assert.equal(total(view), '100 USDT');
-  assert.equal(totalNote(view), 'Price held for 45 s');
+  assert.equal(totalNote(view), 'Price held for 45 s once sent to reID', 'the platform fixes the price when it gets the order, not before');
   assert.equal(explained(view), TWO_APPROVALS);
   assert.ok(view.getByText('Returns depend on future revenue. Review the exact transaction before signing.'));
   assert.doesNotMatch(text(view), /small network fee/);
@@ -320,7 +379,7 @@ test('paying with the network coin is priced by the quote alone, checked against
   const { view } = checkout({ balances: walletOf(holds(BNB, { usdt: '0', coin: String(COIN / 10n) })) });
   payWith(view, 'BNB');
   assert.equal(total(view), '0.16 BNB');
-  assert.equal(totalNote(view), "100 USDT at today's rate · Price held for 45 s");
+  assert.equal(totalNote(view), "100 USDT at today's rate · Price held for 45 s once sent to reID");
   assert.equal(buyButton(view).disabled, true);
   assert.equal(view.getByRole('link', { name: 'Deposit BNB on BNB Smart Chain' }).getAttribute('href'), '/invest/deposit?network=bsc-testnet&asset=fee');
   assert.equal(view.getByText(/Your BNB balance does not cover this total\./).querySelector('a').getAttribute('href'), '/invest/deposit?network=bsc-testnet&asset=fee');
@@ -418,11 +477,10 @@ test('only networks that are deployed and selling are offered', () => {
 });
 
 test('large amounts keep every digit, and a small coin amount is never shown as nothing', () => {
-  const huge = '9007199254740993'; // The first whole number that a plain number cannot hold.
-  const supply = { maxFractions: '90071992547409930', available: '90071992547409930' };
-  const { view } = checkout({ project: { maxFractions: supply.maxFractions, minBlocks: 1 }, supply, phase: { available: huge, priceUsdtMicros: '1000000' }, balances: walletOf(holds(BNB, { usdt: `${huge}000000` })), choice: { shares: huge } });
-  assert.equal(buyButton(view).textContent, 'Buy 9,007,199,254,740,993 shares · 9,007,199,254,740,993 USDT');
-  assert.equal(facts(view)['Left in this phase'], '9,007,199,254,740,993 shares');
+  const huge = String(Number.MAX_SAFE_INTEGER); // The most shares a project page can count. Their price is far beyond a plain number.
+  const { view } = checkout({ project: { maxFractions: huge, minBlocks: 1 }, supply: { maxFractions: huge, available: huge }, phase: { blocks: huge, available: huge, priceUsdtMicros: '1000001' }, balances: walletOf(holds(BNB, { usdt: `${huge}0000000` })), choice: { shares: huge } });
+  assert.equal(buyButton(view).textContent, 'Buy 9,007,199,254,740,991 shares · 9,007,208,261,940,245.740991 USDT');
+  assert.equal(facts(view)['Left in this phase'], '9,007,199,254,740,991 shares');
   cleanup();
   const tiny = checkout({ quote: ({ quantity, asset, chain }) => ok({ chainId: chain.chainId, quantity, asset, symbol: 'BNB', decimals: 18, costAtomic: '400000000000', usdMicros: '250', validForSeconds: 45 }) });
   payWith(tiny.view, 'BNB');
@@ -460,6 +518,17 @@ test('a price for another amount, asset or network is never used', () => {
     assert.equal(total(view), '250 USDT', 'the listed total for the amount on screen');
     assert.equal(totalNote(view), 'Checking the price…');
     assert.equal(buyButton(view).disabled, true, JSON.stringify(wrong));
+    cleanup();
+  }
+});
+
+test('the price per share is the one the total was made of, even when the listed price is a moment older', () => {
+  const { view } = checkout({ quote: { priceUsdtMicros: '26000000', costAtomic: '104000000', usdMicros: '104000000' } });
+  assert.equal(facts(view)['Price per share'], '26 USDT');
+  assert.equal(buyButton(view).textContent, 'Buy 4 shares · 104 USDT');
+  cleanup();
+  for (const priceUsdtMicros of [undefined, null, '-1', 'soon']) {
+    assert.equal(facts(checkout({ quote: { priceUsdtMicros } }).view)['Price per share'], '25 USDT', 'without one in the answer, the listed price');
     cleanup();
   }
 });

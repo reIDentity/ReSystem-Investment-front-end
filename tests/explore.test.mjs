@@ -230,6 +230,31 @@ test('shares held for a purchase that is not finished are neither left nor sold'
   assert.equal(offer(view, 'Solar').querySelector('.iv-offer__sold b').style.getPropertyValue('--sold'), '10%');
 });
 
+test('more sold than are gone cannot be true, so no percentage and no bar is shown', () => {
+  const { view } = one([project('p1', 'Solar')], { supplies: { p1: { data: supply('p1', { phases: [phase({ sold: '700' })] }) } } });
+  assert.equal(facts(offer(view, 'Solar'))['Left in this phase'], '350 of 600 shares | Seed, open to everyone');
+  assert.equal(offer(view, 'Solar').querySelector('.iv-offer__sold b'), null);
+});
+
+test('with early access and the public sale both open, every figure belongs to the public one, which is the one that sells', () => {
+  const early = phase({ number: 1, name: 'Early', whitelist: true, blocks: '300', sold: '50', available: '250', priceUsdtMicros: '20000000' });
+  const open = phase({ number: 2, name: 'Public', blocks: '400', sold: '200', available: '200' });
+  for (const phases of [[early, open], [open, early]]) {
+    const { view } = one([project('p1', 'Solar')], { supplies: { p1: { data: supply('p1', { phases }) } } });
+    const solar = offer(view, 'Solar');
+    assert.equal(tag(solar).textContent, 'Public sale open');
+    assert.equal(facts(solar)['Price per share'], '25 USDT');
+    assert.equal(facts(solar)['Left in this phase'], '200 of 400 shares | 50% soldPublic, open to everyone');
+    assert.equal(blue(solar), 20);
+    cleanup();
+  }
+  // Once the public phase is sold out nothing can be bought, whatever early access has left.
+  const { view } = one([project('p1', 'Solar')], { supplies: { p1: { data: supply('p1', { sold: '450', available: '450', phases: [early, { ...open, sold: '400', available: '0' }] }) } } });
+  assert.equal(tag(offer(view, 'Solar')).textContent, 'Sold out');
+  assert.equal(facts(offer(view, 'Solar')).Sale, 'Not on sale right now');
+  assert.equal(blue(offer(view, 'Solar')), 0);
+});
+
 test('a sale that cannot be read shows dashes and Retry, and reads only that project again', () => {
   const { view, again } = one([project('p1', 'Solar'), project('p2', 'Grid')], { supplies: { p1: { error: new Error('offline'), data: supply('p1') } } });
   const solar = offer(view, 'Solar');

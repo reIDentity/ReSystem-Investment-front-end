@@ -5,6 +5,7 @@ import { count, percent, plural } from "@/lib/format";
 import { api } from "@/lib/platform/client";
 import { landingPriceUsdtAtomic, verifiedLandingProject } from "@/lib/platform/landing-data";
 import { units } from "@/lib/platform/money";
+import { currentPhase } from "@/lib/platform/multichain-view";
 import { COMING_SOON_LABEL, formatShares, isComingSoon, liveFirst, unitsPerBlockOf } from "@/lib/platform/portal";
 import { siteProduct, type SiteProduct } from "@/lib/platform/site-product";
 import type { Project } from "@/lib/platform/types";
@@ -66,8 +67,10 @@ function Fact({ label, value, unit, className, children }: { label: string; valu
 }
 
 /** How much of the open phase is left, or why there is nothing to count. */
-function Left({ product: p, supply, sale, retry }: { product: SiteProduct; supply: ProjectSupplyResponse | null; sale: Sale; retry: () => void }) {
-  const phase = p.phases.find(item => item.state === "open");
+function Left({ product: p, supply, sale, now, retry }: { product: SiteProduct; supply: ProjectSupplyResponse | null; sale: Sale; now: number; retry: () => void }) {
+  // Early access and the public sale can both be open. The price above belongs to the one that sells, so its count does too.
+  const read = supply ? currentPhase(supply, now) : undefined;
+  const phase = p.phases.find(item => item.state === "open" && item.number === read?.number);
   if (sale === "closed") return <div className="iv-offer__left"><dt>Sale</dt><dd className="iv-offer__words">Not on sale right now</dd></div>;
   if (sale !== "open" || !phase || phase.left === null) return (
     <Fact className="iv-offer__left" label="Left in this phase" value={null}>
@@ -75,8 +78,8 @@ function Left({ product: p, supply, sale, retry }: { product: SiteProduct; suppl
     </Fact>
   );
   // Read from the phase itself: shares held for a purchase that is not finished are neither left nor sold.
-  const read = supply?.phases.find(item => item.number === phase.number);
-  const sold = read ? (Number(read.sold) / phase.shares) * 100 : null;
+  // More sold than are gone cannot be true, so then nothing is said about it.
+  const sold = read && Number(read.sold) <= phase.shares - phase.left ? (Number(read.sold) / phase.shares) * 100 : null;
   return (
     <Fact className="iv-offer__left" label="Left in this phase" value={count(phase.left)} unit={`of ${plural(phase.shares, "share")}`}>
       <dd className="fine iv-offer__sold">
@@ -119,7 +122,7 @@ function Offer({ project, holding, now, half }: { project: Project; holding?: Ho
           )}
           {p.yield ? <Fact label="Indicative yield" value={p.yield}><dd className="fine">a year, not guaranteed</dd></Fact>
             : waiting ? null : <div><dt>Indicative yield</dt><dd className="iv-offer__words">Not set</dd></div>}
-          {waiting ? null : <Left product={p} supply={read} sale={sale} retry={() => void supply.mutate()} />}
+          {waiting ? null : <Left product={p} supply={read} sale={sale} now={now} retry={() => void supply.mutate()} />}
         </dl>
       ) : null}
       <GoLink className={`iv-offer__go ${waiting ? "btn--line" : "btn--ink"}`} href={`/invest/products/${project.id}`}>View project<span className="sr-only"> {project.title}</span></GoLink>

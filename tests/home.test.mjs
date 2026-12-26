@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import React from 'react';
 import { clientRenderer } from './client-renderer.mjs';
+import { KYC_NOTICE } from '../src/lib/platform/portal.ts';
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://investor.example.invalid/invest/home' });
 for (const [key, value] of Object.entries({ window: dom.window, self: dom.window, document: dom.window.document, navigator: dom.window.navigator, HTMLElement: dom.window.HTMLElement })) Object.defineProperty(globalThis, key, { value, configurable: true });
@@ -175,7 +176,7 @@ test('an amount that could not be read is a dash with the reason, never a zero',
 
 // ---------- Identity verification ----------
 test('Home asks for identity verification only while it is needed, with the way into reID (Q3)', () => {
-  const notice = view => view.queryByText(/Complete identity verification in reID before buying\./);
+  const notice = view => view.queryByText(KYC_NOTICE);
   const { view } = home({ kycStatus: 'not_requested' });
   assert.equal(notice(view).getAttribute('role'), 'status');
   const verify = view.getByRole('link', { name: 'Verify in reID ↗' });

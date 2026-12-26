@@ -43,6 +43,16 @@ export function ProjectFacts({ product: p }: { product: SiteProduct }) {
 type Holder = "sale" | "later" | "issued" | "reserved";
 const TONES: Record<Holder, Tone> = { sale: "blue", later: "pale", issued: "ink", reserved: "white" };
 
+/** Divides blocks between parts in proportion. Rounding each part alone could leave no block for what is on sale, though it fills one. */
+function shareOut(blocks: number, parts: readonly number[]) {
+  const all = parts.reduce((sum, n) => sum + n, 0) || 1;
+  const exact = parts.map(n => (n / all) * blocks), whole = exact.map(Math.floor);
+  const left = blocks - whole.reduce((sum, n) => sum + n, 0);
+  const closest = exact.map((n, i) => [n - whole[i], i]).sort((a, b) => b[0] - a[0]).slice(0, left);
+  for (const [, i] of closest) whole[i]++;
+  return whole;
+}
+
 /** Every share of the project, drawn as 100 blocks and split by who holds it. */
 export function ProjectHolders({ product: p }: { product: SiteProduct }) {
   const [focus, setFocus] = useState<Holder | null>(null);
@@ -50,18 +60,17 @@ export function ProjectHolders({ product: p }: { product: SiteProduct }) {
   const issued = p.issued ?? 0, available = p.available ?? 0, reserved = p.reserved ?? 0;
   const later = Math.max(0, p.total - reserved - issued - available);
   const part = (n: number) => percent((n / p.total) * 100);
-  const blocks = (n: number) => Math.round((n / p.total) * 100);
 
   const sale = blocksForSale(p.total, p.reserved);
-  const issuedBlocks = Math.min(sale, blocks(issued));
-  const laterBlocks = Math.min(sale - issuedBlocks, available ? blocks(later) : sale - issuedBlocks);
-  const holderOf = (i: number): Holder => (i >= sale ? "reserved" : i >= sale - issuedBlocks ? "issued" : i >= sale - issuedBlocks - laterBlocks ? "later" : "sale");
-  const holders: [Holder, string, number][] = [
-    ["sale", "On sale now", available],
-    ...(later ? [["later", "Not on sale right now", later] as [Holder, string, number]] : []),
-    ["issued", "Already issued", issued],
-    ["reserved", "Reserved and locked", reserved],
+  const [saleBlocks, laterBlocks, issuedBlocks] = shareOut(sale, [available, later, issued]);
+  const holders: [Holder, string, number, number][] = [
+    ["sale", "On sale now", available, saleBlocks],
+    ...(later ? [["later", "Not on sale right now", later, laterBlocks] as [Holder, string, number, number]] : []),
+    ["issued", "Already issued", issued, issuedBlocks],
+    ["reserved", "Reserved, not for sale", reserved, 100 - sale],
   ];
+  // Whose block it is, in the order they lie in the drawing.
+  const owner = holders.flatMap(([key, , , blocks]) => Array<Holder>(blocks).fill(key));
 
   return (
     <section className="holders">
@@ -69,13 +78,13 @@ export function ProjectHolders({ product: p }: { product: SiteProduct }) {
       {known ? (
         <div className="allocation">
           <Blocks shape="solid" yaw={40} slide={{ n: sale || 20, by: DRAWER.solid }} out={sale > 0} label={holders.map(([, text, n]) => `${text}: ${part(n)}`).join(", ")}
-            tone={i => { const holder = holderOf(i); return focus && focus !== holder ? "faint" : TONES[holder]; }} />
+            tone={i => (focus && focus !== owner[i] ? "faint" : TONES[owner[i]])} />
           <ul>
-            {holders.map(([key, text, n]) => (
+            {holders.map(([key, text, n, blocks]) => (
               <li key={key}>
                 <button type="button" aria-pressed={focus === key} onClick={() => setFocus(focus === key ? null : key)}>
                   <i className={`dot dot--${key}`} aria-hidden="true" />
-                  <span>{text}<small>{plural(n, "share")}{n > 0 && n / p.total < 0.005 ? ", less than one block" : ""}</small></span>
+                  <span>{text}<small>{plural(n, "share")}{n > 0 && !blocks ? ", less than one block" : ""}</small></span>
                   <b className="num">{part(n)}</b>
                 </button>
               </li>
@@ -133,7 +142,7 @@ export function ProjectRevenue({ product: p }: { product: SiteProduct }) {
           ))}
         </ul>
       ) : null}
-      <p className="fine">The indicative yield is entered by the project owner and is not a guaranteed return. Earnings depend on revenue that is actually funded.</p>
+      <p className="fine">The indicative yield is entered by the project operator and is not a guaranteed return. Earnings depend on revenue that is actually funded.</p>
     </section>
   );
 }
@@ -152,7 +161,7 @@ export function ProjectContracts({ product: p }: { product: SiteProduct }) {
     <section>
       <h3>Contracts</h3>
       {contracts.length ? <>
-        <p className="fine">One project and one share supply, sold on each network below. Check each contract on its explorer.</p>
+        <p className="fine">One project and one share supply, on every network below. Check each contract on its explorer.</p>
         <ul className="contracts">
           {contracts.map(({ id, name, contract, explorer }) => (
             <li key={id}>

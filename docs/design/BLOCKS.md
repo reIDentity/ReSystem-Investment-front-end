@@ -22,6 +22,7 @@ The project's category chooses the symbol: Identity is a key, Finance is a bank,
 - Corners are 4 px. No gradients, and shadows only under things that float (the dock, a message).
 - One loud thing on a page: the balance, the amount to claim, the referral code, or the total of an order.
 - Tap targets are at least 44 px, and no text is smaller than 12 px.
+- Nothing keeps moving by itself. The opening picture lands, takes one breath and then waits for a scroll or a touch. With reduced motion it stands still.
 - Dialogs come up from below on phones and stand at the right on wide screens.
 
 ## Where things are
