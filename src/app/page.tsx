@@ -1,22 +1,18 @@
 import type { Metadata } from "next";
-import { LandingData } from "@/components/LandingData";
-import { Calculator } from "@/components/Calculator";
-import { Compare } from "@/components/Compare";
-import { CtaBanner } from "@/components/CtaBanner";
-import { Ecosystem } from "@/components/Ecosystem";
-import { Faq } from "@/components/Faq";
-import { Footer } from "@/components/Footer";
-import { Header } from "@/components/Header";
-import { Hero } from "@/components/Hero";
-import { HowItWorks } from "@/components/HowItWorks";
-import { MoneyFlow } from "@/components/MoneyFlow";
-import { MotionEffects } from "@/components/MotionEffects";
-import { Products } from "@/components/Products";
-import { Stats } from "@/components/Stats";
-import { WhyInvest } from "@/components/WhyInvest";
-import { Suspense, type ReactNode } from "react";
-import { getInitialLandingCatalogue } from "@/lib/platform/landing-server";
 import { connection } from "next/server";
+import { Suspense, type ReactNode } from "react";
+import { Chrome } from "@/components/site/Chrome";
+import { Footer } from "@/components/site/Footer";
+import { LandingData } from "@/components/site/LandingData";
+import { SiteProvider } from "@/components/site/SiteProvider";
+import { Hero } from "@/components/site/hero/Hero";
+import { Calculator } from "@/components/site/sections/Calculator";
+import { Account, HowItWorks, Questions } from "@/components/site/sections/Closing";
+import { Ownership } from "@/components/site/sections/Ownership";
+import { Products } from "@/components/site/sections/Products";
+import { Revenue } from "@/components/site/sections/Revenue";
+import { getLandingSeed } from "@/lib/platform/landing-server";
+import { approvalOrigin, platformEnabled } from "@/lib/platform/server";
 import { shareOpenGraph } from "@/lib/share-metadata";
 
 export const metadata: Metadata = {
@@ -24,34 +20,33 @@ export const metadata: Metadata = {
   openGraph: { ...shareOpenGraph, url: "/" },
 };
 
-async function PublishedLanding({ children }: { children: ReactNode }) {
+/** The page with the platform's current figures in it. The browser refreshes them from there. */
+async function Published({ children }: { children: ReactNode }) {
   await connection();
-  let initialCatalogue;
-  try { initialCatalogue = await getInitialLandingCatalogue(); }
-  catch { /* The existing public loading/retry state remains usable on an outage. */ }
-  return <LandingData initialCatalogue={initialCatalogue}>{children}</LandingData>;
+  const seed = await getLandingSeed();
+  return <LandingData {...seed}><SiteProvider signIn={{ mobileConnect: platformEnabled(), linkOrigin: approvalOrigin() }}>{children}</SiteProvider></LandingData>;
 }
 
 export default function Home() {
-  const content = <main>
+  const content = (
+    <>
+      <Chrome />
+      <main>
         <Hero />
-        <Ecosystem />
-        <Stats />
         <Products />
-        <WhyInvest />
-        <MoneyFlow />
+        <Ownership />
+        <Revenue />
         <Calculator />
-        <Compare />
         <HowItWorks />
-        <Faq />
-        <CtaBanner />
-      </main>;
+        <Questions />
+        <Account />
+      </main>
+    </>
+  );
   return (
     <>
-      <Header />
-      <Suspense fallback={<LandingData>{content}</LandingData>}><PublishedLanding>{content}</PublishedLanding></Suspense>
+      <Suspense fallback={<LandingData><SiteProvider>{content}</SiteProvider></LandingData>}><Published>{content}</Published></Suspense>
       <Footer />
-      <MotionEffects />
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { MultichainWallet as InvestorWallet } from "@/components/invest/MultichainWallet";
+import { InvestorWallet } from "@/components/invest/Wallet";
 export default function Page() { return <InvestorWallet />; }
 
 // Validate the backend session at request time on every protected navigation.

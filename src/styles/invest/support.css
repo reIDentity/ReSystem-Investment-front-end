@@ -1,0 +1,93 @@
+/* Support: the tickets, the conversation that is open, and popular answers. */
+.iv-page.iv-support { padding-bottom: 0; }
+/* The page's one action. On phones it stands right under the heading. */
+.iv-support .iv-heading__actions { display: grid; margin-top: 10px; }
+
+.iv-desk { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; align-items: start; }
+
+/* The tickets */
+.iv-inbox li button { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 12px; width: 100%; padding: 15px 0 14px; border-top: 1px solid var(--line); text-align: left; }
+.iv-inbox li:last-child button { border-bottom: 1px solid var(--line); }
+.iv-inbox li strong, .iv-inbox__last { grid-column: 1 / -1; }
+.iv-inbox li strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
+.iv-inbox__last, .iv-inbox time { font-size: 0.9375rem; line-height: 1.35; color: var(--quiet); }
+.iv-inbox__last { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.iv-inbox li .iv-tag { margin-top: 5px; }
+.iv-inbox li time { margin-top: 5px; white-space: nowrap; }
+.iv-inbox [aria-pressed="true"] { width: calc(100% + 24px); margin-inline: -12px; padding-inline: 12px; border-color: transparent; border-radius: var(--r); background: var(--surface); box-shadow: inset 0 0 0 2px var(--blue); }
+.iv-inbox li:has([aria-pressed="true"]) + li button { border-top-color: transparent; }
+.iv-inbox .iv-action-row:not(.iv-form-error *) { margin-top: 16px; }
+
+/* Nothing here yet: a neutral symbol and what comes next. Notifications and Activity use it too. */
+.iv-none { display: grid; grid-template-columns: minmax(0, 1fr); border-radius: var(--r); background: var(--surface); overflow: hidden; }
+.iv-none__art { padding: 26px 20px 20px; background: #e4e4dc; }
+.iv-none__art .blocks { height: 150px; }
+.iv-none .iv-nothing { align-content: center; padding: 22px 20px 24px; }
+
+/* The conversation: a white page of its own, from edge to edge on phones */
+.iv-talk { display: flex; flex-direction: column; gap: 24px; min-width: 0; margin-inline: calc(var(--edge) * -1); padding: 24px var(--edge) 28px; background: var(--surface); }
+.iv-talk:empty { display: none; }
+.iv-talk__head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; }
+.iv-talk__head p { font-size: 0.9375rem; line-height: 1.3; color: var(--quiet); }
+.iv-talk__head h2 { grid-column: 1 / -1; font-size: 1.5rem; line-height: 1.15; overflow-wrap: anywhere; }
+.iv-talk__older { align-self: start; }
+.iv-talk__start strong { font-weight: 500; }
+.iv-talk__start p { color: var(--quiet); }
+.iv-lines { display: grid; gap: 22px; }
+.iv-line { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 6px; }
+.iv-line small { font-size: 0.8125rem; line-height: 1.3; color: var(--quiet); }
+.iv-line p { max-width: min(88%, 38em); padding: 12px 16px 13px; border-radius: var(--r); background: var(--fill); white-space: pre-wrap; overflow-wrap: anywhere; }
+.iv-line--mine { justify-items: end; }
+/* A deeper blue than the brand's, so white text on it is easy to read */
+.iv-line--mine p { background: #006fd0; color: #fff; }
+.iv-line__images { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; width: 100%; }
+.iv-line--mine .iv-line__images { justify-content: flex-end; }
+.iv-line__images .iv-text-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 0.9375rem; overflow-wrap: anywhere; }
+.iv-shot { flex: 1 1 116px; max-width: 148px; }
+.iv-shot img { width: 100%; aspect-ratio: 4 / 3; border-radius: var(--r); background: var(--fill); object-fit: cover; }
+
+/* The reply */
+.iv-write { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; }
+.iv-write label, .iv-write .iv-textarea, .iv-write__image, .iv-write .fine { grid-column: 1 / -1; }
+.iv-write label { font-weight: 500; }
+.iv-write .iv-textarea { min-height: 104px; background: var(--canvas); }
+.iv-write .iv-textarea:disabled { color: var(--quiet); }
+.iv-write__image { display: flex; flex-wrap: wrap; align-items: center; column-gap: 14px; font-size: 0.9375rem; line-height: 1.4; }
+.iv-write__image span { min-width: 0; overflow-wrap: anywhere; }
+.iv-write .chip { min-height: 56px; }
+.iv-write .fine { order: 1; margin-top: 4px; }
+
+/* A new ticket */
+.iv-ask { display: grid; gap: 20px; }
+.iv-ask .iv-textarea { min-height: 176px; }
+
+/* Popular answers, in the look of the site's questions. The page ends with them, so they make room for the dock. */
+.iv-support .faq { margin-top: 56px; padding-block: 56px calc(var(--dock) + 56px); }
+.iv-support .faq .title { font-size: 2rem; letter-spacing: -0.045em; }
+/* Links in an answer are easy to hit, and take no more room in the text than their words. */
+.iv-support .faq p a { margin-inline: -6px; padding: 11px 6px; }
+.iv-support .faq p a:focus-visible { outline-offset: -8px; }
+
+/* The same width at which choosing a ticket stops scrolling to its conversation. */
+@media (min-width: 768px) {
+  .iv-desk, .iv-support .faq__grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: clamp(28px, 4.4vw, 72px); }
+  .iv-inbox:only-child, .iv-desk:has(> .iv-talk:empty) .iv-inbox { grid-column: 1 / -1; }
+  /* The list stays beside a long conversation, and a long list scrolls on its own, so the ticket that is chosen is always in view. */
+  .iv-inbox:has(li) { position: sticky; top: var(--stay, 24px); display: flex; flex-direction: column; max-height: calc(100svh - var(--stay, 24px) - max(var(--dock), 0px) - 24px); }
+  .iv-inbox ul { min-height: 0; margin: -6px -18px; padding: 6px 18px; overflow-y: auto; scrollbar-width: thin; }
+  .iv-support .faq__grid > div { margin-top: 0; }
+  .iv-none { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+  .iv-none .iv-nothing { padding: 32px; }
+  .iv-none__art .blocks { height: 190px; }
+  .iv-talk { min-height: 520px; margin-inline: 0; padding: 28px; border-radius: var(--r); }
+  .iv-talk__head h2 { font-size: 1.75rem; }
+  .iv-line p { max-width: min(80%, 38em); }
+  .iv-write { grid-template-columns: auto minmax(0, 1fr) auto; margin-top: auto; }
+  .iv-write .fine { order: 0; grid-column: auto; margin: 0; padding-inline: 8px 16px; }
+}
+@media (min-width: 900px) {
+  .iv-support .faq { margin-top: 96px; padding-block: 96px calc(var(--dock) + 112px); }
+  .iv-support .faq .title { font-size: clamp(2.5rem, 3.6vw, 3.5rem); }
+}
+/* From here on the header stays at the top of the window. */
+@media (min-width: 1120px) { .iv-inbox { --stay: 96px; } }

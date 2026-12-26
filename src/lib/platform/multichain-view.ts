@@ -1,63 +1,25 @@
-import type { ChainsResponse, ProjectSupplyResponse, SalePhase, SalePhasesResponse } from "./api.generated";
+import type { ProjectSupplyResponse } from "./api.generated";
 import type { ProjectState } from "./types";
 
 const validAtomic = (v: string | null | undefined): v is string => typeof v === "string" && /^[0-9]+$/.test(v);
-const PHASE_STATUS: Record<string, SalePhase["status"]> = { DRAFT: "Draft", ACTIVE: "Active", CLOSED: "Closed" };
 type SupplyPhase = ProjectSupplyResponse["phases"][number];
-const seconds = (value: string | null) => (value ? String(Math.floor(Date.parse(value) / 1000)) : "0");
-export const isOpen = (phase: SupplyPhase, now: number) =>
+const hasEnded = (phase: SupplyPhase, now: number) => Boolean(phase.endsAt) && Date.parse(phase.endsAt!) <= now;
+/** Switched on, started and not ended, whether or not shares are left in it. A date that cannot be read does not count as open. */
+const isRunning = (phase: SupplyPhase, now: number) =>
   phase.status === "ACTIVE" &&
   (!phase.startsAt || Date.parse(phase.startsAt) <= now) &&
-  (!phase.endsAt || Date.parse(phase.endsAt) > now) &&
-  validAtomic(phase.available) &&
-  BigInt(phase.available) > 0n;
-
-export function salePhase(phase: SupplyPhase, now: number): SalePhase {
-  return {
-    id: String(phase.number),
-    revision: "0",
-    name: phase.name,
-    blocks: phase.blocks,
-    sold: phase.sold,
-    remaining: phase.available,
-    unitPriceAtomic: phase.priceUsdtMicros,
-    scheduledPriceAtomic: null,
-    scheduledAt: null,
-    startsAt: seconds(phase.startsAt),
-    endsAt: seconds(phase.endsAt),
-    whitelist: phase.whitelist,
-    visible: true,
-    open: isOpen(phase, now),
-    status: PHASE_STATUS[phase.status] ?? "Draft",
-    nativeRaised: "0",
-    usdtRaised: "0",
-  };
-}
+  (!phase.endsAt || Date.parse(phase.endsAt) > now);
+export const isOpen = (phase: SupplyPhase, now: number) => isRunning(phase, now) && validAtomic(phase.available) && BigInt(phase.available) > 0n;
 
 /**
- * The phase view used by the allocation panels. `walletApproved` is the backend's early-access
- * answer for the signed-in investor (the quote's `whitelisted`), when the active phase is early access.
+ * The phase the platform sells from, chosen the way the platform chooses it. An early-access phase and a public one can run
+ * at the same time, and then every purchase comes out of the public one, also when that one is sold out. Phases count by
+ * their number, whatever order they arrive in. While none runs, it is the one that comes next.
  */
-export function phasedView(supply: ProjectSupplyResponse, now: number, walletApproved?: boolean): Extract<SalePhasesResponse, { mode: "phased" }> {
-  const phases = supply.phases.map((phase) => salePhase(phase, now));
-  const sum = (whitelist: boolean) => phases.filter((phase) => phase.whitelist === whitelist).reduce((total, phase) => total + BigInt(phase.blocks), 0n);
-  const whitelistBlocks = sum(true), publicBlocks = sum(false);
-  const unallocated = BigInt(supply.maxFractions) - BigInt(supply.reservedBlocks) - whitelistBlocks - publicBlocks;
-  return {
-    mode: "phased",
-    phaseCount: phases.length,
-    totalBlocks: supply.maxFractions,
-    reservedBlocks: supply.reservedBlocks,
-    unallocatedBlocks: (unallocated > 0n ? unallocated : 0n).toString(),
-    whitelistBlocks: whitelistBlocks.toString(),
-    publicBlocks: publicBlocks.toString(),
-    current: phases.find((phase) => phase.status === "Active") ?? null,
-    phases,
-    page: 1,
-    nextPage: null,
-    block: "",
-    ...(walletApproved === undefined ? {} : { walletApproved }),
-  };
+export function currentPhase(supply: ProjectSupplyResponse, now: number): SupplyPhase | undefined {
+  const active = supply.phases.filter((phase) => phase.status === "ACTIVE").sort((a, b) => a.number - b.number);
+  const running = active.filter((phase) => isRunning(phase, now));
+  return running.find((phase) => !phase.whitelist) ?? running[0] ?? active.find((phase) => !hasEnded(phase, now)) ?? active[0];
 }
 
 /**
@@ -98,17 +60,21 @@ export function multichainState(supply: ProjectSupplyResponse): ProjectState {
   return { totalSupply: supply.sold, remainingSupply: supply.available, maxFractions: supply.maxFractions, saleOpen, purchasePaused: false, fundingPaused: false, headBlock: "", source: "multichain" };
 }
 
-export function multichainNetworks(supply: ProjectSupplyResponse, chains: ChainsResponse["chains"]) {
-  return chains.flatMap((chain) => {
-    const deployment = supply.chains.find((item) => item.chainId === chain.chainId && item.status === "DEPLOYED");
-    return deployment ? [{ chainId: chain.chainId, name: chain.name, nativeSymbol: chain.nativeSymbol, contract: deployment.contract, explorerUrl: deployment.explorerUrl }] : [];
-  });
-}
-
 export function multichainSaleLimit(supply: ProjectSupplyResponse, now: number) {
-  const current = supply.phases.find((phase) => phase.status === "ACTIVE");
+  const current = currentPhase(supply, now);
   const open = supply.chains.some((chain) => chain.status === "DEPLOYED" && chain.saleOpen === true);
   return { current, limit: current && open && isOpen(current, now) ? BigInt(current.available) : 0n };
+}
+
+export type PhaseState = "open" | "sold_out" | "paused" | "closed" | "not_open";
+export const PHASE_STATE_LABELS: Record<PhaseState, string> = { open: "Open now", sold_out: "Sold out", paused: "Paused", closed: "Closed", not_open: "Not open yet" };
+/** One phase in words. `selling`: at least one network has its sale switched on. */
+export function phaseState(phase: SupplyPhase, now: number, selling: boolean): PhaseState {
+  if (selling && isOpen(phase, now)) return "open";
+  if (phase.status === "PAUSED") return "paused";
+  if (validAtomic(phase.available) && BigInt(phase.available) === 0n && phase.status !== "DRAFT") return "sold_out";
+  if (phase.status === "CLOSED" || hasEnded(phase, now)) return "closed";
+  return "not_open";
 }
 
 export type SaleStage = "not_started" | "presale" | "public" | "sold_out" | "closed";
@@ -121,7 +87,7 @@ export const SALE_STAGE_LABELS: Record<SaleStage, string> = {
 };
 
 export function saleStage(supply: ProjectSupplyResponse, now: number): SaleStage {
-  const current = supply.phases.find((phase) => phase.status === "ACTIVE");
+  const current = currentPhase(supply, now);
   const open = supply.chains.some((chain) => chain.status === "DEPLOYED" && chain.saleOpen === true);
   const started = supply.phases.some((phase) => phase.status === "CLOSED") || BigInt(supply.sold) > 0n;
   if (current) {

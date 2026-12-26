@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { proxyConfig, proxyPlatform } from '../src/lib/platform/proxy.ts';
-import { atomic, units, contractAsset, decimals, assetLabel, whole, validWhole, percentage, safeAddress, safeApproval } from '../src/lib/platform/money.ts';
+import { atomic, digitsOf, units, decimals, whole, validWhole, safeAddress, safeApproval } from '../src/lib/platform/money.ts';
 import { publicIpfsUrl } from '../src/lib/platform/media.ts';
 const config=proxyConfig({PLATFORM_API_BASE:'http://127.0.0.1:3005/v1',PLATFORM_APP_ORIGIN:'https://localhost:3002'});
 const request=(path='multichain/transactions',options={})=>new Request('https://localhost:3002/api/platform/'+path,options);
@@ -35,6 +35,16 @@ test('path traversal, admin routes, missing CSRF and oversized bodies cannot rea
  assert.equal((await proxyPlatform(request('multichain/transactions',{method:'POST',headers:{Origin:config.origin,'Content-Type':'application/json'},body:'{}'}),['multichain','transactions'],config,fetcher)).status,403);
  const huge=await proxyPlatform(request('multichain/transactions',{method:'POST',headers:{Origin:config.origin,'X-CSRF-Token':'csrf','Content-Type':'application/json'},body:'x'.repeat(65537)}),['multichain','transactions'],config,fetcher);assert.equal(huge.status,413);assert.equal(calls,0);
 });
+test('every request the pages make is let through, with nothing but the method they use',async()=>{
+ const used={GET:['auth/session','projects','projects/p1','projects/p1/supply','projects/p1/multichain-quote','projects/p1/multichain/revenue','chains','multichain/portfolio','multichain/wallet','multichain/activity','multichain/transactions/t1','support','support/t1','support/t1/attachments/a1/content','notifications','notification-preferences','email-notifications'],
+  POST:['auth/logout','auth/reid/device','auth/reid/device/poll','multichain/transactions','multichain/transactions/t1/submit','support','support/t1/messages','email-notifications/verification'],
+  PATCH:['notifications/read-all','notifications/n1/read','notification-preferences','email-notifications'],DELETE:['auth/reid/device','email-notifications']};
+ const portal={GET:['referral','referral/commissions'],POST:['referral/commissions/c1/choice']};
+ const ask=async(path,method,flag)=>{let asked='';const res=await proxyPlatform(request(path,method==='GET'?{}:{method,headers:{Origin:config.origin,'X-CSRF-Token':'csrf','Content-Type':'application/json'},body:'{}'}),path.split('/'),{...config,portal:flag},async url=>{asked=url;return path.endsWith('/content')?new Response('image',{headers:{'Content-Type':'image/webp'}}):Response.json({});});return [res.status,asked.replace(config.base,'')];};
+ for(const [method,paths]of Object.entries(used))for(const path of paths)assert.deepEqual(await ask(path,method,false),[200,path],`${method} ${path}`);
+ for(const [method,paths]of Object.entries(portal))for(const path of paths){assert.deepEqual(await ask(path,method,true),[200,path],`${method} ${path}`);assert.deepEqual(await ask(path,method,false),[404,''],`${method} ${path} without the portal`);}
+ for(const [method,path]of [['POST','projects'],['DELETE','multichain/transactions/t1'],['PATCH','support/t1'],['POST','chains'],['GET','multichain/transactions/t1/submit'],['GET','investors'],['GET','projects/p1/holders']])assert.deepEqual(await ask(path,method,true),[404,''],`${method} ${path}`);
+});
 test('email notification routes allow only investor status, toggles, removal and confirmation requests',async()=>{
  const seen=[];const fetcher=async(url,init)=>{seen.push(`${init.method} ${url}`);return Response.json({});};
  const change=(method,body)=>({method,headers:{Origin:config.origin,'X-CSRF-Token':'csrf','Content-Type':'application/json'},...(body?{body}:{})});
@@ -53,9 +63,14 @@ test('OAuth uses manual trusted redirects; hostile Location never escapes to bro
 test('upstream outage returns honest 503 without fabricating financial data',async()=>{
  const res=await proxyPlatform(request('multichain/portfolio'),['multichain','portfolio'],config,async()=>{throw Error('private upstream detail')});assert.equal(res.status,503);const text=await res.text();assert.ok(!text.includes('private upstream'));assert.ok(!text.includes('balanceAtomic'));
 });
+test('USDT is written as money with its cents in full, and a fee coin with its own digits',()=>{
+ for(const [value,text] of [['1034000000','1,034'],['1034500000','1,034.50'],['500000','0.50'],['12340000','12.34'],['12345000','12.345'],['1','0.000001'],['0','0']])assert.equal(digitsOf('USDT',value,6),text);
+ assert.equal(digitsOf('USDT','99509999',6,2),'99.50');assert.equal(digitsOf('USDT','500000000000000000',18),'0.50');assert.equal(digitsOf('USDT',null,6),'Unavailable');
+ assert.equal(digitsOf('BNB','500000000000000000',18),'0.5');assert.equal(digitsOf('TRX','184250000',6,1),'184.2');assert.equal(digitsOf('REAED','3600000000000000000',18),'3.6');
+});
 test('exact atomic arithmetic preserves minimum units and values above Number safe precision',()=>{
  assert.equal(atomic('0.000001',6),'1');assert.equal(atomic('0.000000000000000001',18),'1');assert.equal(atomic('9007199254740993.123456',6),'9007199254740993123456');assert.equal(units('9007199254740993123456',6),'9,007,199,254,740,993.123456');
- assert.equal(percentage('1000','10000'),'10.00%');assert.equal(percentage('1000','2000'),'50.00%');assert.equal(whole('1000'),'1000');
+ assert.deepEqual(['USDT','REAED'].map(decimals),[6,18]);assert.equal(whole('1000'),'1000');
  for(const value of ['0','-1','1e6','0.0000001','1.2345678','NaN','01'])assert.throws(()=>atomic(value,6));
  for(const value of ['0','1.5','-1','1e2','1000000000000000001']){assert.throws(()=>whole(value));assert.equal(validWhole(value),false);}
  assert.equal(validWhole('1000000000000000000'),true);assert.equal(validWhole('9'.repeat(10000)),false);
@@ -73,14 +88,6 @@ test('generated interface bundle is pinned to the exact OpenAPI schema and inves
  const hash=createHash('sha256').update(bytes).digest('hex');assert.equal(hash,manifest.schemaSha256);
  const client=readFileSync(new URL('../src/lib/platform/api.generated.ts',import.meta.url),'utf8');assert.ok(client.includes(hash));
  const api=JSON.parse(bytes);assert.equal(api.components.schemas.SupportAttachmentResponse.properties.sizeBytes.maximum,3*1024*1024);assert.equal(api.components.schemas.PortfolioHolding.properties.costBasis.$ref,'#/components/schemas/AcquisitionCostBasis');assert.equal(api.components.schemas.ProjectRevenueResponse.properties.series.$ref,'#/components/schemas/RevenueSeries');assert.deepEqual(api.components.schemas.WalletCashflowResponse.properties.includesNetworkFees.enum,[false]);for(const path of ['/v1/auth/session','/v1/wallet/cashflow','/v1/wallet/send-quote','/v1/projects/{id}/chain','/v1/projects/{id}/revenue','/v1/projects/{id}/rewards','/v1/transactions','/v1/marketplace/{id}/quote','/v1/marketplace/proceeds','/v1/support/{id}/messages'])assert.ok(api.paths[path],path);
-});
-
-
-// Raw ABI enum values are numeric in actual indexed RevenueFunded responses.
-test('contract revenue enums retain the original asset and exact atomic decimals',()=>{
- const rows=[{asset:1,amount:'1100000',expected:'1.1 USDT'},{asset:0,amount:'3600000000000000000',expected:'3.6 reAED'},{asset:'1',amount:'1',expected:'0.000001 USDT'},{asset:'0',amount:'1',expected:'0.000000000000000001 reAED'},{asset:'USDT',amount:'9007199254740993123456',expected:'9,007,199,254,740,993.123456 USDT'},{asset:'REAED',amount:'3600000000000000000',expected:'3.6 reAED'}];
- for(const row of rows){const asset=contractAsset(row.asset);assert.ok(asset);assert.equal(`${units(row.amount,decimals(asset))} ${assetLabel(asset)}`,row.expected);}
- for(const value of [null,undefined,false,true,2,-1,'01','1.0','usdt',{},[]])assert.equal(contractAsset(value),null);
 });
 
 test('public project IPFS URLs preserve content identity on the public gateway and reject URL injection',()=>{

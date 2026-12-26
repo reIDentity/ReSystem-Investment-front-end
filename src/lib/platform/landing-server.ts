@@ -4,10 +4,31 @@ import { Buffer } from "node:buffer";
 import { getPublicCatalogue, readPublicApi } from "./public-project-server";
 import { loadLanding } from "./landing-data";
 import type { PublicLandingSnapshot } from "./landing-public";
+import type { Project } from "./types";
 
 export async function getInitialLandingCatalogue() {
   const projects = await getPublicCatalogue();
   return { projects, fetchedAt: Date.now() };
+}
+
+/** The value if it arrives in time, otherwise nothing. The work itself carries on and fills the shared cache. */
+const within = <T,>(work: Promise<T>, ms: number) => new Promise<T | undefined>(resolve => {
+  const timer = setTimeout(resolve, ms, undefined);
+  work.then(value => { clearTimeout(timer); resolve(value); }, () => { clearTimeout(timer); resolve(undefined); });
+});
+
+/**
+ * What a public page starts with: the shared snapshot when it is ready in time, otherwise the published records without figures.
+ * An outage must not hold the page back, so the browser's own loading and retry states take over after a few seconds.
+ * A project's own page passes the record it has just read: the shared answers can be missing, or older than the project itself.
+ */
+export async function getLandingSeed(known?: Project) {
+  const complete = (projects: readonly Project[]) => !known || projects.some(project => project.id === known.id);
+  const initialSnapshot = await within(getLandingPublicSnapshot(), 2500);
+  if (initialSnapshot && complete(initialSnapshot.items.map(item => item.project))) return { initialSnapshot };
+  const initialCatalogue = await within(getInitialLandingCatalogue(), 1000);
+  if (known && !complete(initialCatalogue?.projects ?? [])) return { initialCatalogue: { projects: [known], fetchedAt: Date.now() } };
+  return { initialCatalogue };
 }
 
 /** Only anonymous published facts are shared; no request/session input is read. */

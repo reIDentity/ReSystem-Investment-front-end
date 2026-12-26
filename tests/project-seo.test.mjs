@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
-import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { clientRenderer } from './client-renderer.mjs';
 
@@ -42,16 +41,28 @@ function serverModule() {
   return { ...localModule.exports, cachePolicies };
 }
 
-function pageModule(resolve) {
+// The real route with its real components, rendered without a browser. Only Next's request APIs, the cached
+// footer and the platform reads are replaced. The shared reads are down unless a test answers them, which is
+// the case where the page has nothing but the record it has just read itself.
+function pageModule(resolve, catalogue = async () => { throw new Error('Shared catalogue outage'); }) {
   const redirects = [];
   const notFound = () => { throw Object.assign(new Error('Not found'), { status: 404 }); };
+  const reads = { getPublicProject: resolve, publicSiteOrigin: () => 'https://investor.example.invalid', getPublicCatalogue: catalogue, readPublicApi: async () => { throw new Error('Public figures outage'); } };
+  const privateRead = () => { throw new Error('Private read during public rendering'); };
   const page = clientRenderer({
+    'server-only': {},
+    'next/cache': { cacheLife() {} },
+    'node:buffer': { Buffer },
     'next/navigation': { notFound, permanentRedirect: path => { redirects.push(path); throw Object.assign(new Error('Permanent redirect'), { status: 308, location: path }); } },
-    '@/lib/platform/public-project-server': { getPublicProject: resolve, publicSiteOrigin: () => 'https://investor.example.invalid' },
-    '@/components/invest/PublicProject': { PublicProject: ({ initialProject }) => React.createElement('article', null, React.createElement('h1', null, initialProject.title), React.createElement('p', null, initialProject.description)) },
+    '@/lib/platform/public-project-server': reads,
+    './public-project-server': reads,
+    '@/lib/platform/server': { approvalOrigin: () => 'https://reid.example.invalid', platformEnabled: () => true },
+    '@/components/site/Footer': { Footer: () => null },
+    './PlatformProvider': { usePlatform: privateRead, useResource: privateRead },
   }).load('src/app/projects/[slug]/page.tsx');
   return { ...page, redirects };
 }
+const render = async (page, slug) => renderToStaticMarkup(await page.default({ params: Promise.resolve({ slug }) }));
 
 test('clean branded aliases bind only their immutable original project, not names or replacements', () => {
   assert.equal(publicProjectPath(originalId, 'INFRA Global'), '/projects/infra-global');
@@ -101,6 +112,8 @@ test('server public transport admits only fixed reads, omits credentials and bou
   await api.readPublicApi('projects');
   await api.readPublicApi(`projects/${originalId}`);
   await api.readPublicApi(`projects?cursor=${originalId}`);
+  for (const read of ['chain', 'revenue', 'supply', 'multichain/revenue']) await api.readPublicApi(`projects/${originalId}/${read}`);
+  assert.equal(calls.at(-1).url, `https://api.example.invalid/v1/projects/${originalId}/multichain/revenue`);
   for (const { url, options } of calls) {
     assert.ok(url.startsWith('https://api.example.invalid/v1/projects'));
     assert.equal(options.credentials, 'omit'); assert.equal(options.cache, 'no-store'); assert.equal(options.redirect, 'error');
@@ -108,8 +121,8 @@ test('server public transport admits only fixed reads, omits credentials and bou
     assert.deepEqual(Object.keys(options.headers).sort(), ['Accept', 'Origin']);
     assert.equal(options.headers.Cookie, undefined); assert.equal(options.headers.Authorization, undefined);
   }
-  for (const path of ['wallet', 'projects/../../wallet', 'projects?cursor=not-a-uuid', `projects/${originalId}/quote`, 'https://evil.invalid/projects']) await assert.rejects(api.readPublicApi(path), error => error.status === 404);
-  assert.equal(calls.length, 3);
+  for (const path of ['wallet', 'projects/../../wallet', 'projects?cursor=not-a-uuid', `projects/${originalId}/quote`, `projects/${originalId}/rewards`, `projects/${originalId}/supply?wallet=1`, 'multichain/portfolio', 'https://evil.invalid/projects']) await assert.rejects(api.readPublicApi(path), error => error.status === 404);
+  assert.equal(calls.length, 7);
   globalThis.fetch = async () => new Response('private upstream contents', { status: 503 });
   await assert.rejects(api.readPublicApi('projects'), error => error.status === 503 && !error.message.includes('private'));
   globalThis.fetch = async () => { throw new Error('Internal credential detail'); };
@@ -138,10 +151,12 @@ test('server resolver preserves exact identity, rejects drafts and distinguishes
   const found = await api.getPublicProject('infra-global');
   assert.equal(found.project.id, originalId); assert.equal(found.canonical, '/projects/infra-global');
   assert.deepEqual(calls, [`https://api.example.invalid/v1/projects/${originalId}`]);
-  for (const status of ['DRAFT', 'ARCHIVED']) {
-    globalThis.fetch = async () => Response.json(project(originalId, { status }));
+  for (const changes of [{ status: 'DRAFT' }, { status: 'ARCHIVED' }, { id: genericId }, { publicationTxHash: null }]) {
+    globalThis.fetch = async () => Response.json(project(originalId, changes));
     assert.equal(await api.getPublicProject('infra-global'), null);
   }
+  globalThis.fetch = async () => Response.json(project(originalId, { media: [null] })); // published, but not in a shape that can be shown
+  await assert.rejects(api.getPublicProject('infra-global'), error => error.status === 502);
   globalThis.fetch = async () => new Response('', { status: 404 });
   assert.equal(await api.getPublicProject('infra-global'), null);
   globalThis.fetch = async () => new Response('operator-only detail', { status: 503 });
@@ -168,8 +183,10 @@ test('retired branded aliases redirect only to their registered published phased
   assert.deepEqual(calls, [`https://api.example.invalid/v1/projects/${originalId}`, `https://api.example.invalid/v1/projects/${replacementId}`, 'https://api.example.invalid/v1/projects']);
   const page = pageModule(async () => found);
   await assert.rejects(page.default({ params: Promise.resolve({ slug: 'infra-global' }) }), error => error.status === 308 && error.location === found.canonical);
-  const content = await page.default({ params: Promise.resolve({ slug: found.canonical.split('/').at(-1) }) });
-  assert.equal(content.props.id, replacementId);
+  const html = await render(page, found.canonical.split('/').at(-1));
+  assert.match(html, /<h1 class="display">Renamed INFRA project<\/h1>/);
+  assert.match(html, /Renamed INFRA project can’t be bought right now/);
+  assert.ok(!html.includes('>INFRA Global<'));
 });
 
 test('a retained ARCHIVED200 original permits its branded alias to resolve the verified successor', async () => {
@@ -280,11 +297,10 @@ test('page requests canonical redirects and supplies private-safe initial projec
   const page = pageModule(async () => ({ project: p, canonical: '/projects/infra-global' }));
   await assert.rejects(page.default({ params: Promise.resolve({ slug: originalId }) }), error => error.status === 308 && error.location === '/projects/infra-global');
   await assert.rejects(page.default({ params: Promise.resolve({ slug: 'old-global-name' }) }), error => error.status === 308 && error.location === '/projects/infra-global');
-  const content = await page.default({ params: Promise.resolve({ slug: 'infra-global' }) });
-  assert.equal(content.props.id, originalId);
-  assert.equal(content.props.initialProject, p);
-  assert.match(renderToStaticMarkup(content), /INFRA Global/);
-  assert.match(renderToStaticMarkup(content), /Published project description/);
+  const html = await render(page, 'infra-global');
+  assert.match(html, /<h1 class="display">INFRA Global<\/h1>/);
+  assert.match(html, /Published project description/);
+  assert.deepEqual(page.redirects, ['/projects/infra-global', '/projects/infra-global']);
 });
 
 test('project metadata has exact canonical, descriptions and public artwork; missing projects stay 404', async () => {
@@ -314,21 +330,21 @@ test('project metadata has exact canonical, descriptions and public artwork; mis
 });
 
 
-test('actual public component server-renders initial project details before hydration without private reads', () => {
+test('the project page server-renders initial project details before hydration without private reads', async () => {
   const p = project(originalId, { title: 'INFRA Global' });
   globalThis.fetch = async () => { throw new Error('Render must not issue a browser-side request on the server'); };
-  const { PublicProject } = clientRenderer({
-    'next/navigation': {},
-    'next/image': { __esModule: true, default: ({ src, alt }) => React.createElement('img', { src, alt }) },
-    './PlatformProvider': { usePlatform: () => { throw new Error('Private session read during public SSR'); }, useResource: () => { throw new Error('Private resource read during public SSR'); } },
-  }).load('src/components/invest/PublicProject.tsx');
-  const html = renderToStaticMarkup(React.createElement(PublicProject, { id: p.id, initialProject: p }));
-  assert.match(html, /<h1>INFRA Global<\/h1>/);
-  assert.match(html, /Published project description/);
-  assert.match(html, /0\.0036/);
-  assert.match(html, /0x3333333333333333333333333333333333333333/);
-  assert.match(html, /Connect with reID to invest/);
-  assert.ok(!/>Review purchase<\/button>/.test(html));
+  // Neither an outage nor a shared catalogue that is older than the project may take away what the server has just read.
+  for (const catalogue of [undefined, async () => [], async () => [project()]]) {
+    const html = await render(pageModule(async () => ({ project: p, canonical: '/projects/infra-global' }), catalogue), 'infra-global');
+    assert.match(html, /<h1 class="display">INFRA Global<\/h1>/);
+    assert.match(html, /Published project description/);
+    assert.match(html, /0\.001 USDT/);
+    assert.match(html, /title="0x3333333333333333333333333333333333333333"/);
+    assert.match(html, /href="\/invest"[^>]*>Sign in</);
+    // Nothing offers a purchase before the sale has been read.
+    assert.match(html, /INFRA Global can’t be bought right now/);
+    assert.doesNotMatch(html, />Invest in |>Buy shares<|>Review purchase</);
+  }
 });
 
 // Route handlers use native Response globals not present in the browser-component

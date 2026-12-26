@@ -1,0 +1,58 @@
+/* Notifications: what happened, and what to be told about. */
+/* On phones the preferences end the page, down to the bottom of the screen when there is little above them. */
+.iv-page.iv-notifications { display: grid; grid-template: auto 1fr / minmax(0, 1fr); min-height: 100svh; padding-bottom: 0; }
+.iv-notifications .iv-content { grid-template-rows: auto 1fr; }
+.iv-notifications .iv-heading__actions { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 10px; }
+.iv-notifications__down { padding-inline: 2px; }
+
+/* One update. All of it is one link, except for the button that marks it as read. */
+.iv-update { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 20px; padding: 16px 0 17px; border-top: 1px solid var(--line); }
+.iv-update:last-child { border-bottom: 1px solid var(--line); }
+.iv-update__title { font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
+.iv-update__title i { display: inline-block; width: 10px; height: 10px; margin-right: 10px; background: var(--blue); }
+.iv-update__title a::after { content: ""; position: absolute; inset: 0; }
+.iv-update .iv-text-link { position: relative; z-index: 1; align-self: start; margin-block: -11px; }
+.iv-update .iv-text-link:disabled { opacity: 0.45; cursor: default; }
+.iv-update small, .iv-update .iv-text-link, .iv-update__text, .iv-update__foot { font-size: 0.9375rem; line-height: 1.4; }
+.iv-update small, .iv-update__text, .iv-update time { color: var(--quiet); }
+.iv-update__text { grid-column: 1 / -1; max-width: 42em; margin-top: 3px; overflow-wrap: anywhere; }
+.iv-update__foot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px 16px; margin-top: 8px; }
+.iv-update__foot span { display: inline-flex; align-items: center; gap: 7px; font-weight: 500; }
+.iv-update__foot .pixel { width: 10px; height: 10px; }
+.iv-notifications .iv-action-row:not(.iv-form-error *) { margin-top: 16px; }
+
+/* What to be told about: a white page of its own, which ends the page on phones */
+.iv-prefs { margin-inline: calc(var(--edge) * -1); padding: 36px var(--edge) calc(var(--dock) + 48px); background: var(--surface); }
+.iv-tell { margin-top: 24px; }
+.iv-tell__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 28px; margin-bottom: 12px; }
+.iv-tell h3 { font-size: 1.375rem; }
+.iv-tell__address { margin: -8px 0 14px; color: var(--quiet); overflow-wrap: anywhere; }
+.iv-tell__how { margin-bottom: 14px; font-size: 0.9375rem; line-height: 1.45; color: var(--quiet); text-wrap: pretty; overflow-wrap: anywhere; }
+.iv-tell + .iv-tell { margin-top: 40px; }
+.iv-tick { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 20px; min-height: 72px; padding: 12px 0; border-top: 1px solid var(--line); cursor: pointer; }
+.iv-tick:last-child { border-bottom: 1px solid var(--line); }
+.iv-tick b { display: block; font-weight: 500; line-height: 1.3; }
+.iv-tick small { display: block; margin-top: 2px; font-size: 0.9375rem; line-height: 1.35; color: var(--quiet); }
+.iv-tick:has(:disabled) { cursor: default; }
+.iv-tick:has(:disabled) b { color: var(--quiet); }
+/* One block, filled when it is on */
+.iv-tick input { -webkit-appearance: none; appearance: none; width: 28px; height: 28px; margin: 0; border-radius: 3px; background: center / 16px 13px no-repeat; box-shadow: inset 0 0 0 2px #8b9097; cursor: inherit; }
+.iv-tick input:checked { background-color: var(--ink); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 1 5 4' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M4 1h1v1H4zM3 2h1v1H3zM0 3h1v1H0zM2 3h1v1H2zM1 4h1v1H1z'/%3E%3C/svg%3E"); box-shadow: none; }
+.iv-tick input:disabled { opacity: 0.35; }
+@media (forced-colors: active) { .iv-tick input { -webkit-appearance: auto; appearance: auto; } }
+.iv-prefs .btn { width: 100%; margin-top: 28px; }
+
+/* On tablets the two kinds of preferences stand side by side. */
+@media (min-width: 700px) and (max-width: 899px) {
+  .iv-prefs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 48px; }
+  .iv-prefs > :not(.iv-tell) { grid-column: 1 / -1; }
+  .iv-tell + .iv-tell { margin-top: 24px; }
+}
+@media (min-width: 900px) {
+  .iv-notifications__down { display: none; }
+  .iv-page.iv-notifications { padding-bottom: calc(var(--dock) + 120px); }
+  .iv-notifications .iv-content { grid-template-rows: auto; grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr); align-items: start; gap: clamp(40px, 5vw, 88px); }
+  .iv-prefs { margin-inline: 0; padding: 28px; border-radius: var(--r); }
+}
+/* The preferences stay beside a long list where the window is tall enough to show all of them. */
+@media (min-width: 1120px) and (min-height: 800px) { .iv-prefs { position: sticky; top: 96px; } }

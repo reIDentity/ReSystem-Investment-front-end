@@ -1,20 +1,17 @@
 # Bundled application fonts
 
-The application loads these files through `next/font/local`; building the app no longer fetches Google Fonts. The files are unmodified copies of the Latin WOFF2 assets used by the successful local Google-font build. The emitted CSS/source maps identify their original Google Fonts URLs and the same configured weights. No font substitution or re-encoding was performed.
+The application loads these files through `next/font/local`; building the app does not fetch Google Fonts. The files are unmodified copies of the Latin WOFF2 assets. No font substitution or re-encoding was performed.
 
-| Family | Configured weights | CSS variable | Bytes | SHA-256 |
-| --- | --- | --- | ---: | --- |
-| IBM Plex Sans | 400, 500, 600, 700 | `--font-plex` | 40,240 | `056e4e2459f57a0033c8c9c844ff19d6e42ac8602027803d4345823bcc939818` |
-| Plus Jakarta Sans | 400, 500, 600, 700, 800 | `--font-jakarta` | 27,272 | `cd8db90cd950e26bc8761f65d323588bd5cd112d326d6d322bc7c8ea86771215` |
-| Montserrat | 700 | `--font-montserrat` | 16,472 | `cbcba0f7387dfa1ddb2e375f4ee04ea0dd733c94f0d0f4015baf425dcf9c1580` |
-| Space Grotesk | 500, 600, 700 | `--font-invest-display` | 22,320 | `a0d054c4af557de20afd6ca59f47ab353bcaec49c63ff04b6c9d39d0f8910557` |
-| JetBrains Mono | 400, 500, 700 | `--font-invest-mono` | 31,340 | `2c32b9b3ee358c119e210f6f5195f9bd34894d78a785ff2e95d60e718e400af4` |
+| Family | Used for | Weights | CSS variable | Bytes | SHA-256 |
+| --- | --- | --- | --- | ---: | --- |
+| Space Grotesk | Headings and figures | 500 | `--font-display` | 22,320 | `a0d054c4af557de20afd6ca59f47ab353bcaec49c63ff04b6c9d39d0f8910557` |
+| Geist | Text | 400, 500 | `--font-text` | 28,356 | `1b5ebfb3a01a97343ac96873e6d59a8cb285c66012b6a1ac509cb2765e995ba8` |
 
-`manifest.json` records exact source URLs, file hashes, font metadata, configured weights and license provenance. IBM Plex Sans, Plus Jakarta Sans, Space Grotesk and JetBrains Mono use the same cached variable font file for each configured weight; Montserrat is the same cached static 700 face. The declared `latin` subset, normal style, `swap` display and preloading are retained.
+Both are variable fonts: one file covers every weight in the table. `manifest.json` records where each file comes from, its hash, font metadata, configured weights and license. The declared `latin` subset, normal style and `swap` display are retained. The words in the logo are IBM Plex Sans Medium, drawn as outlines in `src/components/blocks/Logo.tsx`, so that font is not loaded.
 
-`fallbacks.css` preserves the exact Arial ascent, descent, line gap and size-adjust values emitted by the previous Google-font loader. Automatic local-font fallback recalculation is disabled so it cannot replace those measurements. Component styles, layout markup and CSS variable names remain unchanged.
+`fallbacks.css` gives Arial the ascent, descent, line gap and width of each font, so text does not move when the font arrives. Automatic fallback recalculation is disabled so it cannot replace those measurements.
 
-The five complete SIL Open Font License 1.1 files are included in `licenses/`, retrieved from the primary [Google Fonts repository at bf7c667ae010c0ffb39944ae85097021478cb91d](https://github.com/google/fonts/tree/bf7c667ae010c0ffb39944ae85097021478cb91d/ofl). Preserve these notices when redistributing the fonts. The upstream font binaries also retain their embedded copyright/license metadata.
+The complete SIL Open Font License 1.1 texts are included in `licenses/`. The one for Space Grotesk was retrieved from the primary [Google Fonts repository at bf7c667ae010c0ffb39944ae85097021478cb91d](https://github.com/google/fonts/tree/bf7c667ae010c0ffb39944ae85097021478cb91d/ofl); the Geist text is the same license with the copyright line embedded in the font. Preserve these notices when redistributing the fonts.
 
 To check asset integrity from the repository root:
 

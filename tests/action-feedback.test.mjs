@@ -44,6 +44,14 @@ test('polling errors do not reappear after dismissal unless recovered or changed
  f.view.rerender(f.tree('two'));assert.equal(f.view.queryByRole('alert'),null);
  f.view.rerender(f.tree('one'));assert.equal(f.view.queryByRole('alert'),null);
 });
+test('what the screen already says is read out and not shown over it a second time',async()=>{
+ const f=fixture();act(()=>f.feedback().notify('Address copied to clipboard.',{kind:'success',spoken:true}));
+ const words=f.view.getByRole('status');assert.deepEqual([words.textContent,words.className],['Address copied to clipboard.','sr-only']);
+ assert.equal(document.querySelector('.action-toast'),null);assert.equal(f.view.queryByRole('button'),null);
+ await f.advance(8000);assert.equal(f.view.queryByRole('status'),null);
+ act(()=>f.feedback().notify('Address copied to clipboard.',{kind:'success',spoken:true}));f.report('It did not work.');
+ assert.ok(f.view.getByRole('alert').closest('.action-toast'),'a problem is always shown');assert.equal(f.view.queryByRole('status'),null);
+});
 test('toast moves into the active native dialog, remains dismissible and returns to the page on close',()=>{
  const f=fixture(),dialog=document.createElement('dialog');document.body.append(dialog);dialog.open=true;let release;
  f.report('Review failed.');act(()=>{release=f.feedback().registerDialog(dialog);});

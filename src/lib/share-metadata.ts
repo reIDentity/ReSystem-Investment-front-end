@@ -16,7 +16,7 @@ export const SHARE_IMAGE = {
   width: 1200,
   height: 630,
   type: "image/png",
-  alt: "reSystem Investment logo on blue with the words: Own project fractions. Explore published projects",
+  alt: "reSystem Investment logo and an arrow made of white blocks on blue, with the words: Own a piece of what’s next. Explore published projects",
 };
 
 /** Next replaces a parent's whole openGraph object, so every page that sets its own must spread this. */

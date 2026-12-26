@@ -12,10 +12,6 @@ export interface Product {
   category: Category;
   description: string;
   status?: "Live" | "Coming";
-  /** CSS gradient behind the artwork; also the fallback for products without a photo. */
-  art: string;
-  /** Photo exported from Figma, served from /public/images. */
-  image?: string;
 }
 
 export const categories: Array<"All" | Category> = [
@@ -35,8 +31,6 @@ export const products: Product[] = [
     name: "INFRA Global",
     category: "Finance",
     description: "Multi-currency stablecoins pegged to USD, EUR, GBP and more.",
-    art: "linear-gradient(160deg,#d9d3c7 0%,#a79f93 45%,#5a5a64 100%)",
-    image: "/images/figma/20-10175-3ed60.png",
   },
   {
     id: "infra-reaed",
@@ -46,8 +40,6 @@ export const products: Product[] = [
     category: "Finance",
     description: "UAE Dirham stablecoin, live for real-world payments.",
     status: "Live",
-    art: "linear-gradient(160deg,#f0c98a 0%,#c98f4a 50%,#6d4a2a 100%)",
-    image: "/images/figma/20-10176-b2e5d.png",
   },
   {
     id: "reid",
@@ -57,8 +49,6 @@ export const products: Product[] = [
     category: "Identity",
     description: "Digital identity and merchant passport for the ecosystem.",
     status: "Live",
-    art: "linear-gradient(160deg,#f6efe4 0%,#e0a066 55%,#a15a2c 100%)",
-    image: "/images/figma/20-10177-0c6b9.png",
   },
   {
     id: "remarketplace",
@@ -67,8 +57,6 @@ export const products: Product[] = [
     name: "reMARKETPLACE",
     category: "Services",
     description: "White-label marketplace, ready to launch in weeks.",
-    art: "linear-gradient(160deg,#8aa7c4 0%,#2b4766 55%,#0f1d2e 100%)",
-    image: "/images/figma/20-10178-01dc6.png",
   },
 ];
 

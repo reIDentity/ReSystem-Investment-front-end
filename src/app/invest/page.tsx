@@ -1,3 +1,4 @@
+import { Opening } from "@/components/invest/Opening";
 import { InvestorSignIn } from "@/components/invest/SignIn";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
@@ -14,5 +15,5 @@ async function SignIn({ searchParams }: { searchParams: Promise<{ reidError?: st
 }
 
 export default function Page({ searchParams }: { searchParams: Promise<{ reidError?: string; next?: string }> }) {
-  return <Suspense fallback={<div className="investor-app iv-auth-loading" role="status">Loading reID sign-in…</div>}><SignIn searchParams={searchParams} /></Suspense>;
+  return <Suspense fallback={<Opening><p className="waiting" role="status">Loading reID sign-in…</p></Opening>}><SignIn searchParams={searchParams} /></Suspense>;
 }

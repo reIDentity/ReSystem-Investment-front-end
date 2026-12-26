@@ -1,5 +1,7 @@
 # Landing hero carousel — local implementation and verification
 
+> Replaced on 25 December 2026 by the blocks design (`docs/design/BLOCKS.md`). The components and tests named below no longer exist; this page is kept as a record.
+
 ## Authorized visual update
 
 14 November 2026 — The owner supplied the desktop and portrait WhatsApp animation videos and requested replacing the landing hero animation. Both show a rotating 3D project-card carousel. The clips were reviewed as design references; their mock projects and simulated investment/success screens were not used as live application state.

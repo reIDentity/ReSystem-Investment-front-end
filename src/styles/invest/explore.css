@@ -1,0 +1,89 @@
+/* Explore: every project that can be bought, or is coming soon. */
+.iv-explore { gap: 14px; padding-top: 24px; }
+/* A switch that scrolls has room for a finger on its shortest word. */
+.iv-explore .segmented--many label span { min-width: 48px; padding-inline: 13px; }
+.iv-explore__list { scroll-margin-top: 14px; }
+.iv-explore__list:focus { outline: none; }
+.iv-explore__pages { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-top: 14px; }
+.iv-offers { display: grid; gap: 8px; }
+
+/* One project: the state of its sale and its drawing, then the words and the figures that decide.
+   --art is the height of the drawing, --name the largest size of the name and --n the letters in it. */
+.iv-offer { --pad: 20px; --art: 128px; --name: 2.5rem; position: relative; display: grid; grid-template: "state" auto "art" auto "name" auto "about" auto "facts" 1fr "go" auto / minmax(0, 1fr); border-radius: var(--r); background: var(--surface); overflow: hidden; }
+.iv-offer__state { grid-area: state; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 14px; padding: 14px var(--pad) 0; background: #e4e4dc; font-size: 0.9375rem; font-weight: 500; line-height: 1.3; }
+.iv-offer__state span:last-child { overflow-wrap: anywhere; }
+.iv-offer__state .iv-tag-neutral { background: var(--surface); }
+.iv-offer__art { grid-area: art; display: grid; grid-template-rows: 1fr auto; padding: 6px var(--pad) 14px; background: #e4e4dc; }
+.iv-offer__art .blocks { height: var(--art); }
+.iv-offer__art figcaption { margin-top: 6px; }
+/* The colour is explained once, at the first drawing that uses it. */
+.iv-offer[data-open] ~ .iv-offer figcaption { display: none; }
+.iv-offer__name { grid-area: name; margin: 18px var(--pad) 0; font-size: clamp(1.625rem, calc(var(--name) * 14 / var(--n)), var(--name)); line-height: 1; letter-spacing: -0.055em; overflow-wrap: anywhere; }
+.iv-offer__about { grid-area: about; margin: 8px var(--pad) 0; color: var(--quiet); line-height: 1.4; }
+.iv-offer__about p:last-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; text-wrap: pretty; }
+.iv-offer__where { color: var(--ink); font-weight: 500; }
+
+/* The figures keep to the same columns in every project. One that is too long shrinks to its column. */
+.iv-offer__facts { --size: clamp(1.5rem, 7.7vw, 1.875rem); grid-area: facts; align-self: end; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; margin: 16px var(--pad) 0; padding-top: 12px; border-top: 1px solid var(--line); }
+.iv-offer__facts > div { container-type: inline-size; }
+.iv-offer__facts dt { font-size: 0.9375rem; line-height: 1.35; color: var(--quiet); }
+.iv-offer__figure { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.4rem; margin-top: 3px; font: 500 max(1rem, min(var(--size), calc(100cqi / (var(--n) * 0.56)))) / 1.15 var(--display); letter-spacing: -0.045em; overflow-wrap: anywhere; }
+.iv-offer__figure b { font-weight: 500; }
+.iv-offer__figure small { font: 400 0.9375rem/1.3 var(--text); letter-spacing: 0; color: var(--quiet); }
+.iv-offer__words { margin-top: 3px; font: 500 1.25rem/1.3 var(--display); letter-spacing: -0.03em; }
+.iv-offer__left { grid-column: 1 / -1; }
+/* What is sold, with its words under the filled part of the line */
+.iv-offer__sold { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 14px; }
+.iv-offer__sold i { flex: 1 0 100%; height: 4px; margin: 8px 0; background: var(--fill); }
+.iv-offer__sold b { display: block; width: var(--sold); min-width: 3px; max-width: 100%; height: 100%; background: var(--ink); }
+
+/* The link covers the whole project: a tap anywhere opens it, and there is still only one link to read or focus. */
+.iv-offer .iv-offer__go { grid-area: go; position: static; margin: 20px var(--pad) var(--pad); }
+.iv-offer .iv-offer__go::after { content: ""; position: absolute; inset: 0; }
+/* A pressed button moves, which would shrink the cover to the button and lose the tap. Here it fades a little instead. */
+.iv-offer .iv-offer__go:active { transform: none; opacity: 0.75; }
+/* Retry stays on top of that cover. */
+.iv-offer__facts > div:has(button) { z-index: 1; pointer-events: none; }
+.iv-offer__facts button { min-width: 44px; pointer-events: auto; }
+
+/* Coming soon: the same, but quieter */
+.iv-offer--soon { --art: 104px; --name: 1.75rem; background: var(--fill); }
+
+/* Nothing to show yet: the frame of a project around a plain solid */
+.iv-offer__blank { grid-area: name-start / name-start / go-end / name-end; display: grid; gap: 10px; align-content: center; padding: 24px var(--pad) 28px; }
+.iv-offer--blank .iv-offer__art { padding-top: 32px; }
+
+/* The drawing beside the words */
+@media (min-width: 700px) {
+  .iv-explore { gap: 20px; }
+  .iv-explore > .segmented { justify-self: start; min-width: 380px; max-width: 100%; }
+  .iv-explore__pages { justify-content: start; grid-auto-columns: 220px; }
+  .iv-offer { --pad: 28px; --art: 200px; grid-template: "art name" auto "art about" auto "art facts" 1fr "art go" auto / minmax(0, 0.9fr) minmax(0, 1fr); }
+  .iv-offer--soon { --art: 132px; }
+  .iv-offer__state { grid-area: art; z-index: 1; align-self: start; padding-top: 22px; background: none; }
+  .iv-offer__art { align-items: center; padding: 64px var(--pad) 22px; }
+  .iv-offer__name { margin-top: 28px; }
+  .iv-offer__facts { margin-top: 28px; }
+  .iv-offer .iv-offer__go { justify-self: start; min-width: 200px; margin-top: 24px; }
+  .iv-offer__blank { padding: var(--pad); }
+}
+@media (min-width: 900px) {
+  .iv-explore { gap: 24px; padding-top: 40px; }
+  .iv-explore__list { scroll-margin-top: 100px; }
+  .iv-offer { --pad: clamp(28px, 2.8vw, 44px); --art: clamp(220px, 23vw, 360px); --name: 3.75rem; }
+  .iv-offer--soon { --art: 180px; --name: 2.25rem; }
+  .iv-offer__name { margin-top: var(--pad); letter-spacing: -0.06em; }
+  .iv-offer__about { max-width: 38rem; margin-top: 14px; font-size: 1.125rem; }
+
+  /* Pairs: the drawing above the words again */
+  .iv-offers:has(.iv-offer--half) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .iv-offer:not(.iv-offer--half) { grid-column: 1 / -1; }
+  .iv-offer--half { --pad: 28px; --art: 220px; --name: 2.75rem; grid-template: "art" auto "name" auto "about" auto "facts" 1fr "go" auto / minmax(0, 1fr); }
+  .iv-offer--half.iv-offer--soon { --art: 160px; --name: 2rem; }
+  .iv-offer--half .iv-offer__art { min-height: 336px; }
+}
+/* Room for the three facts in one row */
+@media (min-width: 1280px) {
+  .iv-offer:not(.iv-offer--half) .iv-offer__facts { --size: 2.25rem; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr); gap: 24px; padding-top: 20px; }
+  .iv-offer:not(.iv-offer--half) .iv-offer__left { grid-column: auto; }
+}

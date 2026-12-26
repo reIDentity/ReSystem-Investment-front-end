@@ -1,3 +1,5 @@
+import { Loading } from "@/components/invest/InvestorUI";
+
 export default function LoadingProduct() {
-  return <div className="investor-app"><div className="iv-frame"><p role="status">Loading product…</p></div></div>;
+  return <main className="iv-page"><div className="iv-content iv-content--alone"><Loading>Loading product…</Loading></div></main>;
 }

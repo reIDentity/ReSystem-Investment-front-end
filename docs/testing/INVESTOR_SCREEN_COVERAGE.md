@@ -12,6 +12,28 @@ This matrix first shipped with a657387. The current continuation records actual 
 
 The user instructed “do not ever change UI.” Preserve the approved Figma hierarchy, spacing, typography, assets, controls and responsive layout, with the accepted blue/white branding. Bind real data into those slots; an unavailable value stays unavailable. A reference sample is never authority to invent money, identities, history or transaction success. The repository [AGENTS.md](../../AGENTS.md) records this constraint.
 
+## 25 December 2026 update — the blocks design
+
+The product owner replaced the design of the public site and asked for the dashboard to follow it (see `AGENTS.md` and `docs/design/BLOCKS.md`). Routes, server code, API calls and permissions are unchanged. The table maps each route to its new component; the older tables below describe the design it replaced.
+
+| Route | Component |
+| --- | --- |
+| `/` | `src/components/site/`: `Hero`, `Products`, `Ownership`, `Revenue`, `Calculator`, `Closing`, and the project, connect and invest sheets |
+| `/projects/[slug]` | `site/ProjectPage.tsx`, `project/ProjectDetail.tsx` |
+| `/invest` | `invest/SignIn.tsx`, `invest/ReidDeviceSignIn.tsx` |
+| `/invest/*` frame | `invest/Shell.tsx`: header, dock on phones and tablets, account and notification sheets |
+| `/invest/home` | `invest/Home.tsx`, `invest/NetworkTowers.tsx` |
+| `/invest/explore` | `invest/Explore.tsx` |
+| `/invest/products/[slug]` | `invest/Product.tsx`, `invest/Checkout.tsx`, `invest/Review.tsx` |
+| `/invest/earnings` | `invest/Earnings.tsx`, `invest/Review.tsx` |
+| `/invest/wallet`, `/invest/withdraw`, `/invest/marketplace` | `invest/Wallet.tsx` |
+| `/invest/deposit` | `invest/Deposit.tsx` |
+| `/invest/activity` | `invest/Activity.tsx` |
+| `/invest/referrals` | `invest/Referrals.tsx` |
+| `/invest/support`, `/invest/notifications` | `invest/Support.tsx`, `invest/Notifications.tsx` |
+
+E-mails and notifications lead to these pages, and on a phone each opens at what it is about: `?ticket=` at that conversation and `?intent=` at that transaction. Referrals begins with a link to a commission that waits for a choice, and Notifications with a link to the preferences.
+
 ## 7 December 2026 update — approved usability items Q1–Q24 and L2–L6
 
 Branch `feat/investor-ux-approved` applies the approved audit items (see `AGENTS.md`). The multichain screens changed as follows, using existing slots and styles. Source and fixture tests only; no browser or funded check is claimed.
@@ -107,7 +129,7 @@ These are explicit expected behaviors and verification targets. “Specified” 
 
 | Screen | Authoritative reads/actions | Empty/loading/failure and session states | Indexing/transaction states and remaining acceptance |
 | --- | --- | --- | --- |
-| Sign in | Backend `auth/reid/start`, callback and `auth/session`; server cookie authority | Connecting disables repeat start; error/cancel/expired/no-wallet/no-scope/configuration messages. Already authenticated investor redirects into the app; no client-side fake account. | Human consent and read-only return observed. Each financial approval is separate. Restored Sign in source is published; human-consented session return is observed. A fresh unauthenticated visual/error-state audit of every sign-in variant remains separate. |
+| Sign in | Backend `auth/reid/start`, callback and `auth/session`; server cookie authority | Connecting disables repeat start; error/cancel/expired/no-wallet/no-scope/configuration messages. Already authenticated investor redirects into the app; no client-side fake account. The page asked for, with the chosen shares and network, opens after sign-in on a computer and on a phone; a declined or failed return shows its reason on the sign-in page. | Human consent and read-only return observed. Each financial approval is separate. Restored Sign in source is published; human-consented session return is observed. A fresh unauthenticated visual/error-state audit of every sign-in variant remains separate. |
 | Home | `portfolio`, `wallet`, `projects`; CLAIM_BATCH by asset | Search/sort, no-holdings/no-match/retry states; unavailable cost basis/performance/all-time totals stay in their slots. Session boundary applies. | Actual source/block; zero-reward claim disabled; max20 per asset. Home c61 and post-combined-publication read-only desktop/phone checks observed. Populated claims still require financial UAT. |
 | Explore | `projects?cursor`, per-project `chain` | Loading/error/retry, no published projects, no search match, cursor navigation; no drafts/sample projects. | Quote/supply are not guaranteed by a cached card. Read-only desktop/phone empty-state layout was checked; published-project/populated filter and pagination browser acceptance remains open. |
 | Product | `projects/{id}`, `chain`, `revenue`, `portfolio`, `wallet`, `quote?quantity&asset`; BUY, APPROVE_USDT, TRANSFER, APPROVE_MARKETPLACE, CREATE_LISTING | Missing/failed content or media/document absent states; exact integer selection and invalid quantity; supply/sale/quote gates; address/holding validation. | Review exact allowance and cost separately; receipt/indexing; rebuy, transfer and listing lifecycle require funded published-project UAT. No revenue trend/forecast/holder total invented. |

@@ -1,12 +1,11 @@
 import "server-only";
 import type { ReidConnectConfig, ReidScope } from "fpreid-connect-sdk";
-import { reidLinkOrigin } from "./links";
+import { OAUTH_NEXT, OAUTH_PATH, reidLinkOrigin } from "./links";
+export { OAUTH_NEXT, OAUTH_PATH };
 
 export const REID_SCOPES: ReidScope[] = ["profile", "wallet:read", "kyc:read" as ReidScope];
-export const OAUTH_PATH = "/api/auth/reid";
 export const OAUTH_STATE = "resystem_reid_state";
 export const OAUTH_VERIFIER = "resystem_reid_verifier";
-export const OAUTH_NEXT = "resystem_reid_next";
 export const OAUTH_COOKIES = [OAUTH_STATE, OAUTH_VERIFIER, OAUTH_NEXT];
 
 export function getReidConfig(): ReidConnectConfig {

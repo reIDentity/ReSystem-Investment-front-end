@@ -1,11 +1,6 @@
 export type PaymentAsset = "REAED" | "USDT";
+export type AssetTotals = Record<PaymentAsset, bigint>;
 export const decimals = (asset: PaymentAsset) => asset === "USDT" ? 6 : 18;
-export const assetLabel = (asset: string) => asset === "REAED" ? "reAED" : asset;
-export function contractAsset(value: unknown): PaymentAsset | null {
-  if (value === 0 || value === "0" || value === "REAED") return "REAED";
-  if (value === 1 || value === "1" || value === "USDT") return "USDT";
-  return null;
-}
 export function atomic(value: string, places: number): string {
   if (!new RegExp(`^(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,${places}})?$`).test(value)) throw new Error(`Enter a positive amount with up to ${places} decimals.`);
   const [whole, fraction = ""] = value.split("."); const amount = BigInt(whole) * 10n ** BigInt(places) + BigInt(fraction.padEnd(places, "0"));
@@ -23,9 +18,10 @@ export function units(value: string | null | undefined, places: number, maxPlace
   const fraction = places ? padded.slice(-places).slice(0, maxPlaces).replace(/0+$/, "") : "";
   return `${integer.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}${fraction ? `.${fraction}` : ""}`;
 }
-export function percentage(numerator: string, denominator: string): string {
-  if (!/^[0-9]+$/.test(numerator) || !/^[0-9]+$/.test(denominator) || BigInt(denominator) === 0n) return "—";
-  const bps = BigInt(numerator) * 10000n / BigInt(denominator); return `${bps / 100n}.${(bps % 100n).toString().padStart(2, "0")}%`;
+/** The digits of an amount, as its currency is written. USDT is money: "1,034" or "1,034.50". A fee coin keeps its own: "0.5". */
+export function digitsOf(symbol: string, value: string | null | undefined, places: number, maxPlaces = places): string {
+  const text = units(value, places, maxPlaces);
+  return symbol === "USDT" ? text.replace(/\.\d$/, "$&0") : text;
 }
 export function safeAddress(value: string): string {
   if (!/^0x[0-9a-fA-F]{40}$/.test(value) || /^0x0{40}$/i.test(value)) throw new Error("Enter a valid, nonzero INFRA wallet address."); return value;

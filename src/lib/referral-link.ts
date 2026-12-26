@@ -5,7 +5,7 @@
 export const REF_COOKIE = "resystem_ref";
 export const REF_MAX_AGE = 30 * 24 * 60 * 60;
 /** Landing catalogue section the business-opportunity link opens. */
-export const CATALOGUE_ANCHOR = "#where";
+export const CATALOGUE_ANCHOR = "#explore";
 
 /** Mirrors the backend: 6-16 letters or digits, case-insensitive. */
 export function parseReferralCode(raw: unknown): string | null {
