@@ -10,7 +10,7 @@ export function ConnectSheet({ open }: { open: boolean }) {
   return (
     <Sheet open={open} onClose={close} title="Sign in with reID"
       footer={<>
-        <ReidSignIn next="/invest/home" {...signIn} />
+        <ReidSignIn next="/invest/home" asked={open} {...signIn} />
         <p className="fine">Protected by reID. Nothing is bought or sent when you sign in.</p>
       </>}>
       <div className="connect__art"><Blocks shape="key" yaw={28} pitch={25} /></div>

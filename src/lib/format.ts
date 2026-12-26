@@ -1,15 +1,18 @@
 // Plain-number display helpers for the block screens. Atomic amounts stay with `money.ts` and `portal.ts`.
 const whole = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const cents = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const fine = new Intl.NumberFormat("en-US", { maximumFractionDigits: 6 });
+const exact = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 6 });
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** What a figure shows while the platform has not confirmed it. */
 export const UNKNOWN = "—";
 
 export const count = (n: number) => whole.format(n);
-/** 25 → "25", 12.5 → "12.50", 0.001 → "0.001": a price below one cent is never rounded to nothing. */
-export const usdt = (n: number) => (Number.isInteger(n) ? whole.format(n) : n > 0 && n < 0.01 ? fine.format(n) : cents.format(n));
+/** 25 → "25", 12.5 → "12.50", 12.345 → "12.345": every decimal USDT can have, so a price reads the same here and at checkout. */
+export const usdt = (n: number) => {
+  const amount = Number(n.toFixed(6));
+  return (Number.isInteger(amount) ? whole : exact).format(amount);
+};
 export const usd = (n: number) => (n > 0 && n < 0.01 ? "< $0.01" : `$${cents.format(n)}`);
 export const percent = (n: number) => {
   if (n === 0) return "0%";

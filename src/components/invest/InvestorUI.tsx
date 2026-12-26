@@ -100,7 +100,7 @@ export function DataState({ loading, error, empty, onRetry, children, label }: D
   if (!live) return <p className="iv-empty">This information is unavailable right now.</p>;
   if (error) {
     const expired = (error as { status?: unknown }).status === 401;
-    return <div className="iv-form-error" role="alert"><p>{loadFailure(error)}</p>{onRetry || expired ? <div className="iv-action-row">{onRetry ? <button type="button" className="chip" onClick={onRetry}>Retry</button> : null}{expired ? <Link className="chip" href="/api/auth/reid/start">Reconnect with reID</Link> : null}</div> : null}</div>;
+    return <div className="iv-form-error" role="alert"><p>{loadFailure(error)}</p>{onRetry || expired ? <div className="iv-action-row">{onRetry ? <button type="button" className="chip" onClick={onRetry}>Retry</button> : null}{expired ? <a className="chip" href="/api/auth/reid/start">Reconnect with reID</a> : null}</div> : null}</div>;
   }
   if (loading) return <Loading>{label || "Loading…"}</Loading>;
   if (empty) return <div className="iv-empty">{children || "No records yet."}</div>;

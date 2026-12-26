@@ -503,6 +503,16 @@ test('the order adds up, and exactly this choice travels through sign-in to chec
   fireEvent.click(within(sheet).getByRole('radio', { name: 'INFRA Global' })); assert.equal(next(), `/invest/products/${B}?shares=1&network=11155111#invest`);
 });
 
+test('a price with more than two decimals reads the same on every page, and the total is made of it', () => {
+  const s = site([idos({}, { phases: [phase({ priceUsdtMicros: '12345000', available: '1992' })] })], PAGE);
+  assert.equal(fact(s.at('explore'), 'One share'), '12.345 USDT'); assert.equal(fact(s.at('calculate'), 'Price per share'), '12.345 USDT');
+  assert.match(text(s.at('account')), /Shares start at 12\.345 USDT\./); assert.match(text(s.at('top')), /costs 12\.345 USDT\./);
+  s.do(({ setShares }) => setShares(3)); s.do(({ open }) => open('invest'));
+  assert.equal(text(s.sheet().querySelector('.order__total')), '37.035 USDT'); assert.equal(fact(s.sheet(), 'Price per share'), '12.345 USDT');
+  cleanup();
+  assert.equal(fact(site([idos({}, { sold: '1999', available: '1', issuedOnChains: '1999', phases: [phase({ sold: '1999', available: '1' })] })], [['sections/Products', 'Products']]).at('explore'), 'On sale'), '1 share');
+});
+
 test('an order cannot be sent on once the sale has closed', () => {
   const s = site([idos()], []); s.do(({ open }) => open('invest', A)); s.refresh([idos({}, { phases: [phase({ status: 'PAUSED' })] })]); const sheet = s.sheet();
   assert.equal(within(sheet).getByRole('button', { name: 'Continue with reID' }).disabled, true); assert.match(text(sheet), /IDOS can’t be bought right now\. Its price or sale status has just changed\./); assert.equal(sheet.querySelector('.order'), null);
@@ -522,11 +532,35 @@ test('the order names its risks, and promises neither a fee nor a way out', () =
 
 test('phones follow the sign-in form to reID; a computer shows a code first, and only where that is switched on', () => {
   const calls = [], original = globalThis.fetch; globalThis.fetch = async (...args) => { calls.push(args); return new Response('{}', { status: 503 }); };
-  const submit = signIn => { const s = site([idos()], [], { signIn }); s.do(({ open }) => open('connect')); const form = s.sheet().querySelector('form'); assert.equal(form.elements.next.value, '/invest/home'); const event = new window.Event('submit', { bubbles: true, cancelable: true }); act(() => { form.dispatchEvent(event); }); cleanup(); return event.defaultPrevented; };
+  /** Whether the form stayed on the page, and how many questions the tap itself asked. */
+  const submit = signIn => { const s = site([idos()], [], { signIn }); s.do(({ open }) => open('connect')); const form = s.sheet().querySelector('form'); assert.equal(form.elements.next.value, '/invest/home'); calls.length = 0; const event = new window.Event('submit', { bubbles: true, cancelable: true }); act(() => { form.dispatchEvent(event); }); cleanup(); return [event.defaultPrevented, calls.length]; };
   try {
-    assert.equal(submit(undefined), false); assert.equal(calls.length, 0);
-    media.add('pointer: coarse'); assert.equal(submit({ mobileConnect: true, linkOrigin: 'https://app.reidentity.net' }), false); assert.equal(calls.length, 0);
-    media.clear(); assert.equal(submit({ mobileConnect: true, linkOrigin: 'https://app.reidentity.net' }), true); assert.equal(calls.length, 1);
+    assert.deepEqual(submit(undefined), [false, 0]);
+    media.add('pointer: coarse'); assert.deepEqual(submit({ mobileConnect: true, linkOrigin: 'https://app.reidentity.net' }), [false, 0]);
+    media.clear(); assert.deepEqual(submit({ mobileConnect: true, linkOrigin: 'https://app.reidentity.net' }), [true, 1]);
+  } finally { globalThis.fetch = original; }
+});
+
+test('someone who is still signed in goes on as soon as they ask to sign in, and nobody is looked up before that', async () => {
+  const original = globalThis.fetch, asked = [], went = [], setup = { mobileConnect: true, linkOrigin: 'https://app.reidentity.net' };
+  let session = { authenticated: true, kind: 'investor', csrfToken: 'synthetic', user: { id: 'u1', walletAddress: `0x${'a'.repeat(40)}` } };
+  const own = clientRenderer({ './LandingData': { useLanding: () => landing } }, {}, { window: new Proxy(window, { get: (target, key) => (key === 'location' ? { assign: to => went.push(to) } : typeof target[key] === 'function' && !/^[A-Z]/.test(key) ? target[key].bind(target) : target[key]) }) }, globals).load('src/components/site/SiteProvider.tsx');
+  const visit = async (sheet, signIn) => {
+    let shared; const Probe = () => { shared = own.useSite(); return null; };
+    landing = { projects: [idos()], fetchedAt: now, loading: false, retry() {} };
+    const view = render(el(own.SiteProvider, { signIn }, el(Probe))); assert.equal(asked.length, 0, 'the page itself asks nothing');
+    await act(async () => { shared.open(sheet); await new Promise(done => setTimeout(done, 5)); });
+    const button = text(view.container.querySelector('dialog[open] form button')); cleanup();
+    return [asked.splice(0).join(), went.splice(0).join(), button];
+  };
+  globalThis.fetch = async path => { asked.push(String(path)); return Response.json(session); };
+  try {
+    assert.deepEqual(await visit('connect', setup), ['/api/platform/auth/session', '/invest/home', 'Opening your dashboard…']);
+    assert.deepEqual(await visit('connect', undefined), ['', '', 'Continue with reID'], 'only where the platform keeps the session');
+    assert.deepEqual(await visit('invest', setup), ['', '', 'Continue with reID'], 'choosing shares comes first');
+    session = { authenticated: false, kind: null, csrfToken: 'synthetic', user: null };
+    assert.deepEqual(await visit('connect', setup), ['/api/platform/auth/session', '', 'Continue with reID']);
+    globalThis.fetch = async () => { throw new Error('offline'); }; assert.deepEqual((await visit('connect', setup)).slice(1), ['', 'Continue with reID']);
   } finally { globalThis.fetch = original; }
 });
 

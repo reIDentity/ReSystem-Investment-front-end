@@ -3,6 +3,7 @@
 // Q12 (plain end states), and the USDT spending approval that adds itself as a first step.
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { JSDOM } from 'jsdom';
 import React from 'react';
@@ -720,6 +721,30 @@ test('a claim shows its amount and network, needs the fee coin, and ends on the 
   assert.equal(funded.view.getByRole('status').textContent, 'Your earnings are on their way to your wallet.');
   assert.equal(funded.view.getByRole('link', { name: 'View my earnings' }).getAttribute('href'), '/invest/earnings');
   assert.deepEqual(funded.notices, [['Earnings claimed.', 'success']]);
+});
+
+test('a claim keeps showing its own amount once the balance is empty', async () => {
+  const clock = timers(), portfolio = ok(holdings());
+  const { view, again } = review({ command: CLAIM, clock, resources: { 'multichain/portfolio': portfolio }, answer: async (path, options) => intent('c1', options.method ? 'AWAITING_APPROVAL' : 'CONFIRMED', costs('1500000')) });
+  send(view);
+  await ready(view);
+  portfolio.data = holdings({ claimableAtomic: '0', claimedAtomic: '1500000' }); again();
+  assert.deepEqual(facts(view), ['Network: BNB Smart Chain', 'Earnings to claim: 1.5 USDT']);
+  await clock.tick();
+  assert.deepEqual(facts(view), ['Network: BNB Smart Chain', 'Earnings claimed: 1.5 USDT']);
+});
+
+test('the amount of a purchase, with every digit, and of a claim stay on one line on any screen', () => {
+  const coin = { unit: { symbol: 'BNB', decimals: 18 }, payWith: 'BNB on BNB Smart Chain' };
+  const line = view => { const row = view.container.querySelector('.iv-review__total'); return [row.querySelector('dt').textContent, row.querySelector('dd').textContent, row.style.getPropertyValue('--n')]; };
+  assert.deepEqual(line(review({ command: { ...BUY, asset: 'NATIVE', amountAtomic: '41234567890123456' }, props: coin }).view), ['Total', '0.041234567890123456 BNB', '24']);
+  cleanup();
+  const earnings = ok(holdings({ claimableAtomic: '1234567890123456789', usdtDecimals: 18 }));
+  assert.deepEqual(line(review({ command: CLAIM, resources: { 'multichain/portfolio': earnings } }).view), ['Earnings to claim', '1.234567 USDT', '13']);
+  const css = readFileSync(new URL('../src/styles/invest/review.css', import.meta.url), 'utf8');
+  assert.match(css, /\.iv-review \{[^}]*container-type: inline-size/);
+  assert.match(css, /\.iv-review__total \{[^}]*flex-wrap: wrap/);
+  assert.match(css, /\.iv-review__total dd \{[^}]*max-width: none[^}]*var\(--n\)[^}]*white-space: nowrap/);
 });
 
 test('a claim whose amount or fee coin could not be read shows a dash and can still be sent', () => {

@@ -105,7 +105,7 @@ const text = view => view.container.textContent;
 /** Only the checkout: the share counts further down have their own "On sale now". */
 const checkoutText = view => view.container.querySelector('.iv-buy').textContent;
 /** The words that explain the Buy button to a screen reader. */
-const explained = view => document.getElementById(buyButton(view).getAttribute('aria-describedby'))?.textContent;
+const explained = view => buyButton(view).getAttribute('aria-describedby').split(' ').map(id => document.getElementById(id).textContent).join(' ');
 
 /** A page clock that only moves when a test moves it. */
 function clockAt(iso) {
@@ -383,7 +383,7 @@ test('paying with the network coin is priced by the quote alone, checked against
   assert.equal(buyButton(view).disabled, true);
   assert.equal(view.getByRole('link', { name: 'Deposit BNB on BNB Smart Chain' }).getAttribute('href'), '/invest/deposit?network=bsc-testnet&asset=fee');
   assert.equal(view.getByText(/Your BNB balance does not cover this total\./).querySelector('a').getAttribute('href'), '/invest/deposit?network=bsc-testnet&asset=fee');
-  assert.equal(explained(view), "You'll approve the purchase in reID.", 'a coin payment has no spending approval');
+  assert.equal(explained(view), "Your BNB balance does not cover this total. Add BNB You'll approve the purchase in reID.", 'a coin payment has no spending approval');
   cleanup();
   const enough = checkout({ balances: walletOf(holds(BNB, { usdt: '0' })) });
   assert.equal(buyButton(enough.view).disabled, true, 'there is no USDT');
@@ -428,6 +428,10 @@ test('USDT must cover the whole total, and the network fee needs a little of the
   assert.ok(short.view.getByText('You have 99.99 USDT'), 'never rounded up to an amount that is not there');
   assert.equal(short.view.getByRole('link', { name: 'Deposit USDT on BNB Smart Chain' }).getAttribute('href'), '/invest/deposit?network=bsc-testnet');
   assert.equal(buyButton(short.view).disabled, true);
+  // The grey button has a reason in words, for the eye and for a screen reader, and the way out next to it.
+  assert.equal(short.view.getByText(/^Your USDT on BNB Smart Chain does not cover this total\./).querySelector('a').getAttribute('href'), '/invest/deposit?network=bsc-testnet');
+  assert.match(explained(short.view), /^Your USDT on BNB Smart Chain does not cover this total\. Deposit USDT You'll approve in reID\./);
+  type(short.view, '3'.repeat(6)); assert.doesNotMatch(text(short.view), /does not cover/, 'more shares than there are has no total to compare with');
   cleanup();
   const exact = checkout({ balances: walletOf(holds(BNB, { usdt: String(100n * COIN), usdtDecimals: 18 })) });
   assert.ok(exact.view.getByText('You have 100 USDT'), 'networks count USDT with different decimals');
@@ -437,6 +441,10 @@ test('USDT must cover the whole total, and the network fee needs a little of the
   assert.equal(noFee.view.getByText(/You also need a little BNB for the network fee\./).querySelector('a').getAttribute('href'), '/invest/deposit?network=bsc-testnet&asset=fee');
   assert.equal(noFee.view.getByRole('link', { name: 'Add BNB' }).textContent, 'Add BNB');
   assert.equal(buyButton(noFee.view).disabled, true);
+  assert.match(explained(noFee.view), /^You also need a little BNB for the network fee\./); assert.doesNotMatch(text(noFee.view), /does not cover/);
+  cleanup();
+  // A new wallet has neither.
+  assert.match(explained(checkout({ balances: walletOf(holds(BNB, { usdt: '0', coin: '0' })) }).view), /^Your USDT on BNB Smart Chain does not cover this total\. Deposit USDT You also need a little BNB for the network fee\. Add BNB You'll approve/);
 });
 
 test('the first network with enough USDT is chosen until the investor picks one', () => {

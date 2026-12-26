@@ -42,7 +42,7 @@ type Props = {
 
 /** Choosing how many shares, what to pay with, and going to the review. Nothing is sent from here. */
 export function Checkout({ project: p, supply: s, chains, now, shares: askedShares, network: askedNetwork, review, refresh }: Props) {
-  const help = useId(), problem = useId(), radio = useId();
+  const help = useId(), problem = useId(), lack = useId(), fee = useId(), radio = useId();
   const { user, session, portal, approvalOrigin } = usePlatform();
   const wallet = useResource<MultichainWalletResponse>("multichain/wallet", 30000);
   const w = wallet.error ? undefined : wallet.data;
@@ -102,7 +102,6 @@ export function Checkout({ project: p, supply: s, chains, now, shares: askedShar
   // Paying with the network coin: the balance must cover the quoted cost (the network fee comes on top).
   const coinShort = Boolean(q && pay?.asset === "NATIVE" && pay.coinAtomic !== null && q.decimals === pay.coinDecimals && atomic(q.costAtomic) && pay.coinAtomic < BigInt(q.costAtomic));
   const enoughOf = (o: Pay) => (o.key === pay?.key && coinShort ? false : o.enough);
-  const canBuy = Boolean(chain && allowed && q && pay && enoughOf(pay) !== false && !(pay.asset === "USDT" && pay.noFee) && !codeInvalid && !comingSoon && !block && !review.sending);
 
   const symbol = asset === "USDT" ? "USDT" : pay?.coin ?? "";
   const waitingForPrice = allowed && !q && !quote.error;
@@ -112,6 +111,10 @@ export function Checkout({ project: p, supply: s, chains, now, shares: askedShar
   // The price the total was made of. The listed one can be a few seconds older.
   const sharePrice = atomic(q?.priceUsdtMicros) ? q.priceUsdtMicros : price?.toString() ?? null;
   const sharesText = valid ? shares(BigInt(quantity)) : "";
+  // Buy never stays grey without a word: a balance that is too small says so, as soon as there is a total to compare with.
+  const short = Boolean(pay && cost !== null && enoughOf(pay) === false);
+  const noFee = pay?.asset === "USDT" && pay.noFee;
+  const canBuy = Boolean(chain && allowed && q && pay && !short && !noFee && !codeInvalid && !comingSoon && !block && !review.sending);
 
   function adjust(change: bigint) {
     const moved = (valid ? BigInt(quantity) : 0n) + change;
@@ -197,8 +200,8 @@ export function Checkout({ project: p, supply: s, chains, now, shares: askedShar
             ))}
           </fieldset>
         ) : <p className="iv-empty">{!s || !chains ? "The networks could not be read right now." : "No network is selling this project right now."}</p>}
-        {pay?.asset === "USDT" && pay.noFee ? <p className="note">You also need a little {pay.coin} for the network fee. <Link className="iv-text-link" href={`/invest/deposit?network=${pay.network}&asset=fee`}>Add {pay.coin}</Link></p> : null}
-        {coinShort && pay ? <p className="note">Your {pay.coin} balance does not cover this total. <Link className="iv-text-link" href={`/invest/deposit?network=${pay.network}&asset=fee`}>Add {pay.coin}</Link></p> : null}
+        {short && pay ? <p className="note" id={lack}>Your {asset === "USDT" ? `USDT on ${pay.where}` : `${pay.coin} balance`} does not cover this total. <Link className="iv-text-link" href={`/invest/deposit?network=${pay.network}${asset === "USDT" ? "" : "&asset=fee"}`}>{asset === "USDT" ? "Deposit USDT" : `Add ${pay.coin}`}</Link></p> : null}
+        {noFee ? <p className="note" id={fee}>You also need a little {pay.coin} for the network fee. <Link className="iv-text-link" href={`/invest/deposit?network=${pay.network}&asset=fee`}>Add {pay.coin}</Link></p> : null}
 
         <dl className="facts">
           <div><dt>Price per share</dt><dd>{sharePrice === null ? "—" : `${units(sharePrice, 6)} USDT`}</dd></div>
@@ -216,7 +219,7 @@ export function Checkout({ project: p, supply: s, chains, now, shares: askedShar
         <div className="iv-pay__go">
           {resume}
           {stop ? <p className="note" id={help}>{stop}</p> : null}
-          <button type="button" className="btn btn--blue btn--wide" disabled={!canBuy} aria-describedby={help} onClick={buy}>{block && saleLimit !== 0n ? BUY_BLOCK_LABELS[block] : q && valid ? `Buy ${sharesText} · ${cost} ${symbol}` : "Buy shares"}<Go /></button>
+          <button type="button" className="btn btn--blue btn--wide" disabled={!canBuy} aria-describedby={[short && lack, noFee && fee, help].filter(Boolean).join(" ")} onClick={buy}>{block && saleLimit !== 0n ? BUY_BLOCK_LABELS[block] : q && valid ? `Buy ${sharesText} · ${cost} ${symbol}` : "Buy shares"}<Go /></button>
           {stop ? null : <p className="fine" id={help}>{asset === "USDT" ? "You'll approve in reID. Paying with USDT needs two approvals: a USDT spending approval, then the purchase." : "You'll approve the purchase in reID."}</p>}
           <p className="fine">Returns depend on future revenue. Review the exact transaction before signing.</p>
         </div>

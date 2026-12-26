@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type CSSProperties } from "react";
 import type { ChainsResponse, MultichainPortfolioResponse, MultichainWalletResponse, TransactionResponse } from "@/lib/platform/api.generated";
 import { ART } from "@/lib/blocks";
 import { api, PlatformError } from "@/lib/platform/client";
@@ -238,17 +238,21 @@ export function Review({ command, network, onClose, onSending, unit, payWith, re
 
   const title = command.type === "BUY" ? buying(command) : command.type === "APPROVE_USDT" ? "Approve USDT spending" : "Claim earnings";
   const url = step?.intent ? safeApproval(step.intent.approvalUrl, approvalOrigin) : null;
+  // A claim is for what was there when it was prepared. The balance itself is empty once the claim is through.
+  const claimed = steps[0]?.intent?.review?.amountAtomic;
+  const claim = holding ? amount(atomic(claimed) ? claimed : holding.claimableAtomic, holding.usdtDecimals, "USDT") : "—";
   const rows: [string, string][] = purchase
     ? [
         ...(command.quantity ? [["Shares", units(command.quantity, 0)] as [string, string]] : []),
         ["Pay with", payWith ?? (command.asset === "NATIVE" ? `${coin ?? "Fee coin"}${network ? ` on ${network}` : ""}` : `USDT${network ? ` on ${network}` : ""}`)],
         ...(command.referralCode ? [["Referral code", command.referralCode] as [string, string]] : []),
       ]
-    : [["Network", network || "—"], ["Earnings to claim", holding ? amount(holding.claimableAtomic, holding.usdtDecimals, "USDT") : "—"]];
+    : [["Network", network || "—"]];
   // What the platform prepared, and until then what the investor saw when choosing Buy.
   const order = steps.find(s => s.command.type === "BUY");
   const cost = order?.intent?.review?.amountAtomic ?? order?.command.amountAtomic;
   const total = unit && atomic(cost) ? `${units(cost, unit.decimals)} ${unit.symbol}` : "—";
+  const money: [string, string] | null = command.type === "BUY" ? ["Total", total] : command.type === "CLAIM" ? [finished ? "Earnings claimed" : "Earnings to claim", claim] : null;
   const what = purchase ? "purchase" : "claim";
   const art = purchase ? ART.buy : ART.claim;
 
@@ -257,7 +261,7 @@ export function Review({ command, network, onClose, onSending, unit, payWith, re
       <div className="iv-review">
         <dl className="facts">
           {rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-          {command.type === "BUY" ? <div className="iv-review__total"><dt>Total</dt><dd>{total}</dd></div> : null}
+          {money ? <div className="iv-review__total" style={{ "--n": money[1].length } as CSSProperties}><dt>{money[0]}</dt><dd>{money[1]}</dd></div> : null}
         </dl>
         <p className="fine">Network fee paid separately in {coin ?? "the network’s fee coin"}.</p>
       </div>

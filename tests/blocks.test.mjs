@@ -251,6 +251,9 @@ test('two sheets hold the page together: it only scrolls again when the last one
 test('amounts are never rounded to nothing, and an unknown figure is a dash instead of a zero', () => {
   assert.equal(UNKNOWN, '—');
   assert.deepEqual([25, 3000, 12.5, 0.001, 0].map(usdt), ['25', '3,000', '12.50', '0.001', '0']);
+  // Staff can set a price with all six decimals of USDT. Checkout charges them, so every page shows them.
+  assert.deepEqual([12.345, 0.0125, 1.000001, 1234567.891234].map(usdt), ['12.345', '0.0125', '1.000001', '1,234,567.891234']);
+  assert.deepEqual([0.1 * 3, 1.1 * 10, 12.345 * 3, 1.005 * 1000].map(usdt), ['0.30', '11', '37.035', '1,005'], 'what a computer adds to a product of two numbers is not shown');
   assert.deepEqual([0, 0.004, 0.01, 105, 1234567.891].map(usd), ['$0.00', '< $0.01', '$0.01', '$105.00', '$1,234,567.89']);
   assert.deepEqual([0, 0.004, 0.01, 0.0451, 12.5, 100].map(percent), ['0%', '<0.01%', '0.01%', '0.05%', '12.5%', '100%']);
   assert.deepEqual([plural(1, 'share'), plural(0, 'share'), plural(1992, 'share')], ['1 share', '0 shares', '1,992 shares']); assert.equal(count(1234567), '1,234,567');

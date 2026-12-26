@@ -31,7 +31,7 @@ function screen({ phone = false, connect = true, error, status = 'pending', poll
   let now = Date.now(), nextTimer = 0; const timers = new Map(), calls = [], navigations = [];
   class Clock extends Date { static now() { return now; } }
   const clock = {
-    Date: Clock, window: { innerWidth: 1024, matchMedia: () => ({ matches: phone }), location: { assign: value => navigations.push(value) } },
+    Date: Clock, window: { innerWidth: 1024, matchMedia: () => ({ matches: phone }), location: { assign: value => navigations.push(value) }, addEventListener: (...on) => window.addEventListener(...on), removeEventListener: (...on) => window.removeEventListener(...on) },
     setTimeout(callback, delay) { const id = ++nextTimer; timers.set(id, { callback, due: now + delay }); return id; }, clearTimeout(id) { timers.delete(id); },
   };
   const answers = { poll: poll ?? (() => Response.json(status === 'pending' ? { status: 'pending', interval: 10 } : { status })), start: start ?? (() => Response.json(code(now))) };
@@ -122,6 +122,16 @@ test('a phone goes to reID itself instead of showing a code, and says that it is
     assert.equal(button.getAttribute('aria-busy'), 'true');
     cleanup();
   }
+});
+
+test('coming back from reID with the Back button gives a button that works again', () => {
+  const back = persisted => { const event = new window.Event('pageshow'); Object.defineProperty(event, 'persisted', { value: persisted }); fireEvent(window, event); };
+  const { view, submit, button } = screen({ phone: true });
+  submit(); back(false);
+  assert.equal(view.getByRole('button', { name: 'Connecting to reID…' }).disabled, true, 'the first time a page is shown says nothing about reID');
+  back(true);
+  assert.equal(button().disabled, false);
+  assert.equal(submit().defaultPrevented, false);
 });
 
 // ---------- On a computer ----------
@@ -248,6 +258,21 @@ test('a code that is not from reID is never shown, and the investor can try agai
     assert.ok(f.calls.length <= 2);
     assert.deepEqual(f.navigations, []);
     cleanup();
+  }
+});
+
+test('an investor who is still signed in goes straight on: no code, and no second sign-in', async () => {
+  const user = { id: 'u1', walletAddress: `0x${'a'.repeat(40)}` };
+  const f = screen({ session: { authenticated: true, kind: 'investor', csrfToken: 'synthetic-csrf', user } });
+  assert.equal(f.submit().defaultPrevented, true); f.submit();
+  await waitFor(() => assert.deepEqual(f.navigations, ['/invest/wallet']));
+  await waitFor(() => assert.equal(f.view.getByRole('button', { name: 'Opening your dashboard…' }).disabled, true));
+  assert.deepEqual(f.calls.map(call => call.path), ['/api/platform/auth/session']);
+  assert.ok(!f.view.queryByRole('dialog'));
+  cleanup();
+  // A session of the staff site, or one without a wallet, does not open the dashboard. It signs in as an investor.
+  for (const session of [{ authenticated: true, kind: 'staff', csrfToken: 'synthetic-csrf', user }, { authenticated: true, kind: 'investor', csrfToken: 'synthetic-csrf', user: { id: 'u1', walletAddress: null } }]) {
+    const other = screen({ session }); await other.dialog(); assert.deepEqual(other.navigations, []); cleanup();
   }
 });
 

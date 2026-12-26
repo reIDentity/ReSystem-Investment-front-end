@@ -53,7 +53,7 @@ function Panel({ product: p, night, onSeen }: { product: SiteProduct; night: boo
           {p.comingSoon ? <div><dt>Sale</dt><dd>Coming soon</dd></div> : <>
             <div><dt>One share</dt><dd><Known value={p.price}>{usdt(p.price ?? 0)} <small>USDT</small></Known></dd></div>
             {p.open || p.available === null
-              ? <div><dt>{p.approval ? "For approved investors" : "On sale"}</dt><dd><Known value={p.available}>{count(p.available ?? 0)} <small>shares</small></Known></dd></div>
+              ? <div><dt>{p.approval ? "For approved investors" : "On sale"}</dt><dd><Known value={p.available}>{count(p.available ?? 0)} <small>{p.available === 1 ? "share" : "shares"}</small></Known></dd></div>
               : <div><dt>Sale</dt><dd className="panel__words">{p.stage}</dd></div>}
           </>}
         </dl>
