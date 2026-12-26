@@ -31,13 +31,27 @@ test('the published price and the shares that are left say what can be bought, a
 });
 test('funded, claimed and reserve require two exact asset ledgers and fresh canonical series', () => {
   assert.equal(row().funded.USDT, 105000000n); assert.equal(row().last30.USDT, 105000000n);
-  for (const mutate of [r => r.assets.pop(), r => r.assets[1].reserveAtomic = '1', r => r.assets[1].fundedAtomic = '104999999', r => r.series.confirmedBlock = '99', r => r.series.asOf = '2026-10-19T12:01:00Z']) {
-    const r = revenue(); mutate(r); assert.equal(row(project(), chain(), r).funded, null);
+  for (const mutate of [r => r.assets.pop(), r => r.assets[1].reserveAtomic = '1', r => r.assets[1].fundedAtomic = '104999999', r => r.series.confirmedBlock = '99', r => r.series.asOf = '2026-10-19T12:01:00Z',
+    // An amount in the wrong unit, or one that is no amount at all. Two wrongs can still add up.
+    r => r.assets[1].decimals = 18, r => r.assets[1].fundedAtomic = '1e8', r => delete r.assets[1].reserveAtomic, r => { r.assets[1].claimedTotalAtomic = '-1'; r.assets[1].reserveAtomic = '105000001'; },
+    // More in one calendar month than was ever paid in.
+    r => { const usdt = r.series.assets[1]; usdt.thisMonthAtomic = '110000000'; usdt.monthPerShareScaled = usdt.cumulativePerShareScaled = (110000000n * 10n ** 27n / 1000n).toString(); }]) {
+    const r = revenue(); mutate(r); assert.equal(row(project(), chain(), r).funded, null, String(mutate));
   }
+  // Early in a month the last 14 days reach back into the month before, and may not exceed everything ever paid in either.
+  const november = funded => {
+    const r = revenue(), usdt = r.series.assets[1]; r.series.asOf = '2026-11-06T12:00:00Z';
+    r.series.days.forEach((day, i) => { day.date = new Date(Date.parse('2026-10-24T00:00:00Z') + i * 86400000).toISOString().slice(0, 10); });
+    usdt.thisMonthAtomic = '69000000'; usdt.monthPerShareScaled = (69000000n * 10n ** 27n / 1000n).toString(); r.assets[1].fundedAtomic = r.assets[1].reserveAtomic = funded;
+    return row(project(), chain(), r, Date.parse(r.series.asOf)).funded?.USDT ?? null;
+  };
+  assert.equal(november('105000000'), 105000000n); assert.equal(november('104999999'), null);
   for (const nothing of [null, {}, { assets: [] }, 'unavailable']) { const p = row(project(), chain(), nothing); assert.deepEqual([p.funded, p.claimed, p.reserve, p.last30, p.payments, p.series], [null, null, null, null, null, null]); }
   assert.equal(row(project(), chain(), revenue(), now + 300001).series, null);
-  // A fresh block from yesterday must not be labelled today's revenue.
-  assert.equal(row(project(), chain(), revenue(), Date.parse('2026-10-20T00:00:01Z')).series, null);
+  // A fresh block from yesterday must not be labelled today's revenue, not even seconds after midnight.
+  const late = revenue(); late.series.asOf = '2026-10-19T23:59:58Z';
+  assert.notEqual(row(project(), chain(), late, Date.parse('2026-10-19T23:59:59Z')).series, null);
+  assert.equal(row(project(), chain(), late, Date.parse('2026-10-20T00:00:01Z')).series, null);
 });
 test('a confirmed zero is a genuine zero, and an answer that failed is not one', () => {
   const zero = row(project(), chain(), revenue(true));
@@ -58,6 +72,7 @@ test('a deposit keeps the asset and the exact amount its contract reported: 0 is
   const deposits = list => { const r = revenue(); r.assets[0].fundedAtomic = r.assets[0].reserveAtomic = '3600000000000000001'; r.history.items = list.map(([asset, amount], i) => ({ tx_hash: `0x${String(i + 1).repeat(64)}`, block_number: '500', args_json: { asset, amount } })); return row(project(), chain(), r).payments; };
   const paid = [[0, '3600000000000000000'], ['0', '1'], [1, '104999999'], ['1', '1']];
   assert.deepEqual([...deposits(paid)].map(p => p.display), ['3.6 reAED', '0.000000000000000001 reAED', '104.999999 USDT', '0.000001 USDT']);
+  assert.deepEqual([...deposits([...paid.slice(0, 2), [1, '104500000'], [1, '500000']])].map(p => p.display).slice(2), ['104.50 USDT', '0.50 USDT'], 'cents in full');
   for (const asset of [null, undefined, true, 2, -1, '01', '1.0', 'usdt', {}, []]) assert.equal(deposits([...paid.slice(0, 3), [asset, '1']]), null, String(asset));
 });
 test('catalogue reads every page, refuses drafts/duplicates/cursor cycles, isolates project endpoint failures', async () => {

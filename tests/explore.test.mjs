@@ -183,7 +183,7 @@ test('the minimum is said once it is above one share, and a place only when the 
     supplies: { p3: { data: supply('p3', { phases: [phase({ priceUsdtMicros: '100000' })] }) }, p4: { data: supply('p4', { phases: [phase({ sold: '598', available: '2' })] }) } },
   });
   assert.equal(facts(offer(view, 'Solar'))['Price per share'], '25 USDT | Min. 4 shares ≈ 100 USDT');
-  assert.equal(facts(offer(view, 'Cents'))['Price per share'], '0.1 USDT | Min. 3 shares ≈ 0.3 USDT');
+  assert.equal(facts(offer(view, 'Cents'))['Price per share'], '0.10 USDT | Min. 3 shares ≈ 0.30 USDT');
   assert.equal(facts(offer(view, 'Rest'))['Price per share'], '25 USDT | Min. 2 shares ≈ 50 USDT', 'the rest may be bought when fewer than the minimum remain');
   assert.doesNotMatch(offer(view, 'Grid').textContent, /Min\./, 'a minimum of one share is not repeated');
   assert.ok(within(offer(view, 'Grid')).getByText('Dubai'));

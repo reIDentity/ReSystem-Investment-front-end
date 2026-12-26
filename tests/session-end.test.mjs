@@ -167,7 +167,7 @@ const changes = [
   ['/invest/home', 'Mark read in the sheet', s => { press(s.view, /^Notifications/); return () => press(inside(s, 'Notifications'), 'Mark read'); }],
   ['/invest/home', 'Sign out', s => { press(s.view, /^Account menu/); return () => press(inside(s, 'Account'), 'Sign out'); }],
   ['/invest/products/p1', 'Buy', s => { press(s.view, /^Buy 1 share/); return () => press(s.view, 'Send to reID'); }],
-  ['/invest/earnings', 'Claim', s => { press(s.view, /^Claim 1\.5 USDT/); return () => press(s.view, 'Send to reID'); }],
+  ['/invest/earnings', 'Claim', s => { press(s.view, /^Claim 1\.50 USDT/); return () => press(s.view, 'Send to reID'); }],
   ['/invest/referrals', 'Take cash', s => { press(s.view, /^Take 15 USDT cash/); return () => press(inside(s, 'Take cash'), 'Take cash'); }],
   ['/invest/notifications', 'Mark read', s => () => press(within(s.view.container.querySelector('main')), 'Mark read')],
   ['/invest/notifications', 'Mark all as read', s => () => press(s.view, 'Mark all as read')],

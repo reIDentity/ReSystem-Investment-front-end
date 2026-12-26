@@ -32,6 +32,8 @@ The product owner replaced the design of the public site and asked for the dashb
 | `/invest/referrals` | `invest/Referrals.tsx` |
 | `/invest/support`, `/invest/notifications` | `invest/Support.tsx`, `invest/Notifications.tsx` |
 
+E-mails and notifications lead to these pages, and on a phone each opens at what it is about: `?ticket=` at that conversation and `?intent=` at that transaction. Referrals begins with a link to a commission that waits for a choice, and Notifications with a link to the preferences.
+
 ## 7 December 2026 update — approved usability items Q1–Q24 and L2–L6
 
 Branch `feat/investor-ux-approved` applies the approved audit items (see `AGENTS.md`). The multichain screens changed as follows, using existing slots and styles. Source and fixture tests only; no browser or funded check is claimed.

@@ -98,7 +98,7 @@ test('large and tiny amounts keep their digits: the total has cents, each networ
 test('USDT is worth the same whatever number of decimals it is counted in, and what is not known stays unknown', () => {
   const { amount, usdtSix } = clientRenderer().load('src/components/invest/networks.ts');
   for (const [value, decimals] of [['150', 2], ['1500000', 6], ['150000000', 8], ['1500000000000000000', 18]]) {
-    assert.deepEqual([usdtSix(value, decimals), amount(value, decimals, 'USDT')], [1500000n, '1.5 USDT'], `${decimals} decimals`);
+    assert.deepEqual([usdtSix(value, decimals), amount(value, decimals, 'USDT')], [1500000n, '1.50 USDT'], `${decimals} decimals`);
     const { view } = open('InvestorWallet', { wallet: loaded({ ...walletOf(value, [network('sepolia', value, decimals)]), usdtTotalDecimals: decimals }) });
     assert.deepEqual([total(view), cards(view)[0][2]], ['1.50 USDT', '1.50 USDT'], `${decimals} decimals on the page`);
     cleanup();

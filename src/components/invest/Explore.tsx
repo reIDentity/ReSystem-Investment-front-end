@@ -4,7 +4,7 @@ import type { MultichainPortfolioResponse, ProjectPage, ProjectSupplyResponse } 
 import { count, percent, plural } from "@/lib/format";
 import { api } from "@/lib/platform/client";
 import { landingPriceUsdtAtomic, verifiedLandingProject } from "@/lib/platform/landing-data";
-import { units } from "@/lib/platform/money";
+import { digitsOf } from "@/lib/platform/money";
 import { currentPhase } from "@/lib/platform/multichain-view";
 import { COMING_SOON_LABEL, formatShares, isComingSoon, liveFirst, unitsPerBlockOf } from "@/lib/platform/portal";
 import { siteProduct, type SiteProduct } from "@/lib/platform/site-product";
@@ -107,7 +107,7 @@ function Offer({ project, holding, now, half }: { project: Project; holding?: Ho
   // Printed to the last digit, as checkout does: rounded to cents, 0.015 would read as 0.02.
   // The price of an INFRA project is only its first reference value, so it is not shown before that sale exists.
   const price = onInfra(project) ? null : landingPriceUsdtAtomic(row.project);
-  const least = price !== null && p.minimum > 1 ? units((BigInt(price) * BigInt(p.minimum)).toString(), 6) : null;
+  const least = price !== null && p.minimum > 1 ? digitsOf("USDT", (BigInt(price) * BigInt(p.minimum)).toString(), 6) : null;
 
   return (
     <article className={`iv-offer${half ? " iv-offer--half" : ""}${waiting ? " iv-offer--soon" : ""}`} data-open={p.open ? "" : undefined} aria-labelledby={name}>
@@ -118,7 +118,7 @@ function Offer({ project, holding, now, half }: { project: Project; holding?: Ho
       {!waiting || price !== null || p.yield ? (
         <dl className="iv-offer__facts">
           {waiting && price === null ? null : (
-            <Fact label="Price per share" value={price === null ? null : units(price, 6)} unit="USDT">{least ? <dd className="fine">Min. {count(p.minimum)} shares ≈ {least} USDT</dd> : null}</Fact>
+            <Fact label="Price per share" value={price === null ? null : digitsOf("USDT", price, 6)} unit="USDT">{least ? <dd className="fine">Min. {count(p.minimum)} shares ≈ {least} USDT</dd> : null}</Fact>
           )}
           {p.yield ? <Fact label="Indicative yield" value={p.yield}><dd className="fine">a year, not guaranteed</dd></Fact>
             : waiting ? null : <div><dt>Indicative yield</dt><dd className="iv-offer__words">Not set</dd></div>}

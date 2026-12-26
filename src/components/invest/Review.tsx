@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState, type CSSProperties } from 
 import type { ChainsResponse, MultichainPortfolioResponse, MultichainWalletResponse, TransactionResponse } from "@/lib/platform/api.generated";
 import { ART } from "@/lib/blocks";
 import { api, PlatformError } from "@/lib/platform/client";
-import { safeApproval, units } from "@/lib/platform/money";
+import { digitsOf, safeApproval, units } from "@/lib/platform/money";
 import { useActionFeedback } from "../ActionFeedback";
 import { Blocks } from "../blocks/Blocks";
 import { Go, Pixel } from "../blocks/Pixel";
@@ -251,7 +251,7 @@ export function Review({ command, network, onClose, onSending, unit, payWith, re
   // What the platform prepared, and until then what the investor saw when choosing Buy.
   const order = steps.find(s => s.command.type === "BUY");
   const cost = order?.intent?.review?.amountAtomic ?? order?.command.amountAtomic;
-  const total = unit && atomic(cost) ? `${units(cost, unit.decimals)} ${unit.symbol}` : "—";
+  const total = unit && atomic(cost) ? `${digitsOf(unit.symbol, cost, unit.decimals)} ${unit.symbol}` : "—";
   const money: [string, string] | null = command.type === "BUY" ? ["Total", total] : command.type === "CLAIM" ? [finished ? "Earnings claimed" : "Earnings to claim", claim] : null;
   const what = purchase ? "purchase" : "claim";
   const art = purchase ? ART.buy : ART.claim;

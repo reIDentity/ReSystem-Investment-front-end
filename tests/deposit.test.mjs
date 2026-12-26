@@ -83,7 +83,7 @@ test('Deposit asks what and which test network, then names both next to the addr
   assert.ok(asked.length && asked.every(([path, every]) => path === 'multichain/wallet' && every === 30000), 'the balances are read again every half minute');
   assert.equal(shown(view), tron);
   assert.equal(status(view), WAITING);
-  assert.ok(view.getByText('You have 3.5 USDT and 5 TRX on TRON. This updates every 30 seconds.'));
+  assert.ok(view.getByText('You have 3.50 USDT and 5 TRX on TRON. This updates every 30 seconds.'));
   assert.deepEqual(alerts(view), []);
 });
 
@@ -100,7 +100,7 @@ test('every option is named as a test network, and real funds from an exchange a
 test('the networks come in one order, each with what to send and what is already there; INFRA cannot be chosen yet', async () => {
   const { view } = await open();
   assert.deepEqual(rows(view), [
-    'TRON Nile (testnet) USDT (TRC-20) You have 3.5 USDT Test network: send test USDT only',
+    'TRON Nile (testnet) USDT (TRC-20) You have 3.50 USDT Test network: send test USDT only',
     'BNB Smart Chain testnet USDT (BEP-20) You have 2 USDT Test network: send test USDT only',
     'Ethereum Sepolia (testnet) USDT (ERC-20) You have 0 USDT Test network: send test USDT only',
     'INFRA reAED and USDT Coming soon',
@@ -322,9 +322,9 @@ test('an arrival is counted from the balance seen when the page opened, with a n
   assert.equal(status(view), 'Received +10 USDT on TRON. Next: choose a projectBuy shares');
   assert.equal(view.getByRole('link', { name: 'Buy shares' }).getAttribute('href'), '/invest/explore');
   absent(view.queryByText(WAITING));
-  assert.ok(view.getByText('You have 13.5 USDT and 5 TRX on TRON. This updates every 30 seconds.'));
-  await answer(wallet({ trx: ['14500000', '5000000'] }));
-  assert.match(status(view), /^Received \+11 USDT on TRON\./, 'a second deposit is added to the first');
+  assert.ok(view.getByText('You have 13.50 USDT and 5 TRX on TRON. This updates every 30 seconds.'));
+  await answer(wallet({ trx: ['15000000', '5500000'] }));
+  assert.match(status(view), /^Received \+11\.50 USDT on TRON and \+0\.5 TRX on TRON\./, 'a second deposit is added to the first');
 });
 
 test('an arrival on any network is shown, whatever is chosen, and small amounts keep every digit', async () => {
@@ -362,16 +362,16 @@ test('a network that could not be read keeps its address, and its balances are d
   assert.equal(status(view), 'reID could not read this network right now.');
   assert.ok(view.getByText('This updates every 30 seconds.'));
   assert.equal(rows(view)[2], 'Ethereum Sepolia (testnet) USDT (ERC-20) Test network: send test USDT only');
-  assert.deepEqual(money(view), [['BNB Smart Chain', 'Up to date', '2 USDT', '1 BNB'], ['Ethereum', 'Unavailable right now', '—', '—'], ['TRON', 'Up to date', '3.5 USDT', '5 TRX']]);
+  assert.deepEqual(money(view), [['BNB Smart Chain', 'Up to date', '2 USDT', '1 BNB'], ['Ethereum', 'Unavailable right now', '—', '—'], ['TRON', 'Up to date', '3.50 USDT', '5 TRX']]);
   assert.deepEqual(alerts(view), []);
 });
 
 test('Your money lists every network and leads to the wallet', async () => {
   const { view, answer } = await open();
-  assert.deepEqual(money(view), [['BNB Smart Chain', 'Up to date', '2 USDT', '1 BNB'], ['Ethereum', 'Up to date', '0 USDT', '0 ETH'], ['TRON', 'Up to date', '3.5 USDT', '5 TRX']]);
+  assert.deepEqual(money(view), [['BNB Smart Chain', 'Up to date', '2 USDT', '1 BNB'], ['Ethereum', 'Up to date', '0 USDT', '0 ETH'], ['TRON', 'Up to date', '3.50 USDT', '5 TRX']]);
   assert.equal(view.getByRole('link', { name: 'Open wallet' }).getAttribute('href'), '/invest/wallet');
   await answer(wallet({ bnb: ['1034500000000000000000', '42000000000000000'], trx: ['123456789012345678', '184200000'] }));
-  assert.deepEqual([money(view)[0], money(view)[2]], [['BNB Smart Chain', 'Up to date', '1,034.5 USDT', '0.042 BNB'], ['TRON', 'Up to date', '123,456,789,012.345678 USDT', '184.2 TRX']]);
+  assert.deepEqual([money(view)[0], money(view)[2]], [['BNB Smart Chain', 'Up to date', '1,034.50 USDT', '0.042 BNB'], ['TRON', 'Up to date', '123,456,789,012.345678 USDT', '184.2 TRX']]);
 });
 
 test('every choice has a name, and two pages at once do not disturb each other', async () => {

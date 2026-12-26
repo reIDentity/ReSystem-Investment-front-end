@@ -107,6 +107,14 @@ test('the page names itself, its updates and what to be told about, each under i
   assert.deepEqual(headings(await opened({ [EMAIL]: connected() })).slice(-2), [['H3', 'In the app'], ['H3', 'Email']]);
 });
 
+test('the way to the preferences, where every e-mail leads, is above the list when there is one', async () => {
+  const down = s => s.page.queryByRole('link', { name: 'Preferences' });
+  const s = await opened();
+  assert.equal(s.view.container.querySelector(down(s).getAttribute('href')), s.page.getByRole('heading', { name: 'Preferences' }).closest('section'));
+  s.view.unmount();
+  assert.equal(down(await opened({ [LIST]: list([]) })), null);
+});
+
 test('the page file shows this page and checks the session on every visit', () => {
   const file = clientRenderer({ '@/components/invest/Notifications': { InvestorNotifications: 'notifications-page' } }).load('src/app/invest/(authenticated)/notifications/page.tsx');
   assert.equal(file.default().type, 'notifications-page');

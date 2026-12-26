@@ -291,6 +291,8 @@ export function InvestorReferrals() {
   const eligible = Boolean(data?.eligible);
   const showDirect = data && (eligible || data.direct.length > 0);
   const showTier2 = data && (eligible || data.tier2.length > 0);
+  // The e-mail about a new commission leads here, and on a phone the list is several screens below the code.
+  const undecided = rows.filter(row => row.status === "PENDING_CHOICE").length;
   const showLedger = !bothFailed && (data ? eligible || rows.length > 0 || Boolean(cursor) : !summary.isLoading);
   const turn = (to: string | null) => (event: MouseEvent) => { showTop(event); setCursor(to); };
   return (
@@ -301,6 +303,7 @@ export function InvestorReferrals() {
             <NetworkPill />
             <h1>Referrals</h1>
             <p>Share your link and earn when the investors you refer buy shares</p>
+            {showLedger && undecided ? <a className="iv-refer__choose" href="#commissions">Choose shares or cash for your {undecided === 1 ? "commission" : "commissions"}</a> : null}
           </div>
           <div className="iv-refer__link" style={{ "--wide": wideLetters(data?.referralCode ?? "") } as CSSProperties}>
             <DataState label="Loading your referrals…" loading={summary.isLoading} error={summary.error} onRetry={() => { void summary.mutate(); if (ledger.error) void ledger.mutate(); }} />
@@ -327,7 +330,7 @@ export function InvestorReferrals() {
           </div>
         ) : null}
         {showLedger ? (
-          <Panel className="iv-commissions" title="Commissions">
+          <Panel className="iv-commissions" id="commissions" title="Commissions">
             <DataState label="Loading your commissions…" loading={ledger.isLoading} error={ledger.error} onRetry={() => void ledger.mutate()} empty={Boolean(page && rows.length === 0)}>No commissions yet.</DataState>
             {rows.length ? <ul className="iv-ledger">{rows.map(row => <CommissionRow key={row.id} row={row} now={now} onChoose={choice => setPending({ row, choice })} />)}</ul> : null}
             {cursor || page?.nextCursor ? (

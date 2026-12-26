@@ -69,7 +69,7 @@ test('totals and rows show claimable and claimed USDT, and only a network with e
   assert.equal(total(band), '1.50 USDT');
   assert.match(band.textContent, /Claimed so far 0\.25 USDT/);
   const [first, second] = rows(project(view, 'INFRA Global'));
-  assert.ok(within(first).getByText('1.5 USDT'));
+  assert.ok(within(first).getByText('1.50 USDT'));
   assert.ok(within(second).getByText('Claimed 0.25 USDT'));
   // Only a verified zero says why there is nothing to press (Q4).
   assert.ok(within(second).getByText('Nothing to claim yet'));
@@ -78,7 +78,7 @@ test('totals and rows show claimable and claimed USDT, and only a network with e
   assert.equal(others.length, 0);
   assert.equal(button.disabled, false);
   assert.equal(button.textContent, 'Claim');
-  assert.equal(button.getAttribute('aria-label'), 'Claim 1.5 USDT from INFRA Global on BNB Smart Chain');
+  assert.equal(button.getAttribute('aria-label'), 'Claim 1.50 USDT from INFRA Global on BNB Smart Chain');
 
   fireEvent.click(button);
   assert.equal(calls.length, 0, 'nothing is sent before the review');
@@ -94,7 +94,7 @@ test('every figure in a row says what it is, and a project leads to its own page
   assert.equal(article.getByRole('link', { name: 'Synthetic Project' }).getAttribute('href'), '/invest/products/p1');
   assert.ok(article.getByText('3 shares on 2 networks'));
   const [first, second] = rows(article);
-  for (const words of ['BNB Smart Chain', '2 shares', 'Claimed 0 USDT', '1.5 USDT']) assert.ok(within(first).getByText(words), words);
+  for (const words of ['BNB Smart Chain', '2 shares', 'Claimed 0 USDT', '1.50 USDT']) assert.ok(within(first).getByText(words), words);
   for (const words of ['TRON', '1 share', 'Claimed 0.25 USDT', 'Nothing to claim yet']) assert.ok(within(second).getByText(words), words);
   assert.doesNotMatch(view.container.textContent, /INFRA/, 'INFRA is never promised here; only a project title may name it');
   // The button is the shared small one, which keeps the 44px that a thumb needs.
@@ -228,7 +228,7 @@ const send = view => fireEvent.click(view.getByRole('button', { name: 'Send to r
 
 test('the review names the network and the amount, and needs the fee coin before it can be sent', () => {
   const { view } = claimOf({ native: '0' });
-  assert.deepEqual(facts(view.getByRole('dialog', { name: 'Claim earnings' })), ['Network: BNB Smart Chain', 'Earnings to claim: 1.5 USDT']);
+  assert.deepEqual(facts(view.getByRole('dialog', { name: 'Claim earnings' })), ['Network: BNB Smart Chain', 'Earnings to claim: 1.50 USDT']);
   assert.ok(view.getByText('Network fee paid separately in BNB.'));
   assert.equal(view.getByRole('button', { name: 'Send to reID' }).disabled, true);
   assert.equal(view.getByRole('link', { name: 'Add BNB' }).getAttribute('href'), '/invest/deposit?network=bsc-testnet&asset=fee');
@@ -245,8 +245,8 @@ test('every Claim asks for its own project on its own network, and the totals ad
     holding('p2', 'Second Project', [bnb({ claimableAtomic: '4000000000000000000' }), tron({ claimableAtomic: '8500000', claimedAtomic: '500000' })]),
   ];
   for (const [projectId, title, chainId, name, words] of [
-    ['p1', 'First Project', 97, 'BNB Smart Chain', '1.5 USDT'], ['p1', 'First Project', 3448148188, 'TRON', '2.25 USDT'],
-    ['p2', 'Second Project', 97, 'BNB Smart Chain', '4 USDT'], ['p2', 'Second Project', 3448148188, 'TRON', '8.5 USDT'],
+    ['p1', 'First Project', 97, 'BNB Smart Chain', '1.50 USDT'], ['p1', 'First Project', 3448148188, 'TRON', '2.25 USDT'],
+    ['p2', 'Second Project', 97, 'BNB Smart Chain', '4 USDT'], ['p2', 'Second Project', 3448148188, 'TRON', '8.50 USDT'],
   ]) {
     const { view, calls, band } = earnings(items);
     assert.equal(total(band), '16.25 USDT');

@@ -472,17 +472,18 @@ test('revenue that is loading or failed says so, and failed revenue can be asked
 test('each network shows its contract, to copy or to check on its explorer', async () => {
   const copied = [];
   Object.defineProperty(window.navigator, 'clipboard', { value: { writeText: async value => { copied.push(value); } }, configurable: true });
-  const chains = supply().chains.concat({ chainId: 11155111, network: 'sepolia', name: 'Ethereum Sepolia', status: 'PENDING', contract: null, explorerUrl: null, issued: null, chainCap: null, saleOpen: null });
+  const own = `T${'c'.repeat(33)}`; // every network has an address of its own
+  const chains = supply().chains.map(c => (c.network === 'tron-nile' ? { ...c, contract: own, explorerUrl: `https://explorer.example/tron-nile/${own}` } : c)).concat({ chainId: 11155111, network: 'sepolia', name: 'Ethereum Sepolia', status: 'PENDING', contract: null, explorerUrl: null, issued: null, chainCap: null, saleOpen: null });
   const { view } = open({ answers: { 'projects/p1/supply': ok(supply({ chains })) } });
   const box = section(view, 'Contracts');
   assert.ok(within(box).getByText('One project and one share supply, on every network below. Check each contract on its explorer.'));
-  assert.deepEqual([...box.querySelectorAll('li > span')].map(node => node.textContent), ['BNB Smart Chain Testnet0xababab…ababab', 'TRON Nile0xababab…ababab'], 'a network without a contract is left out');
+  assert.deepEqual([...box.querySelectorAll('li > span')].map(node => node.textContent), ['BNB Smart Chain Testnet0xababab…ababab', 'TRON NileTccccccc…cccccc'], 'a network without a contract is left out');
   assert.equal(box.querySelector('code').title, contract, 'the whole address is there to read');
   const explorer = within(box).getByRole('link', { name: 'View the TRON Nile contract on its explorer' });
-  assert.deepEqual([explorer.getAttribute('href'), explorer.getAttribute('target'), explorer.getAttribute('rel')], [`https://explorer.example/tron-nile/${contract}`, '_blank', 'noopener noreferrer']);
+  assert.deepEqual([explorer.getAttribute('href'), explorer.getAttribute('target'), explorer.getAttribute('rel')], [`https://explorer.example/tron-nile/${own}`, '_blank', 'noopener noreferrer']);
   const copy = within(box).getByRole('button', { name: 'Copy the TRON Nile address' });
   await act(async () => { fireEvent.click(copy); });
-  assert.deepEqual(copied, [contract]);
+  assert.deepEqual(copied, [own]);
   assert.equal(copy.textContent, 'Copied');
 });
 
@@ -515,14 +516,14 @@ test('holdings are listed network by network, with a Claim only where there is s
   assert.equal(tag(view), 'Open for investmentYou own 1,206 shares');
   const rows = [...section(view, 'Your shares on each network').querySelectorAll('li')].map(li => [li.querySelector('b').textContent, li.querySelector('small').textContent, li.querySelector('.iv-yours__claim b').textContent, li.querySelector('button')?.getAttribute('aria-label') ?? null]);
   assert.deepEqual(rows, [
-    ['BNB Smart Chain', '1,200 shares', '1.5 USDT', 'Claim 1.5 USDT on BNB Smart Chain'],
+    ['BNB Smart Chain', '1,200 shares', '1.50 USDT', 'Claim 1.50 USDT on BNB Smart Chain'],
     ['TRON', '1 share', '0 USDT', null],
     ['Polygon Amoy', '3 shares', '—', null],
-    ['unknown-net', '2 shares', '2.5 USDT', 'Claim 2.5 USDT on unknown-net'],
+    ['unknown-net', '2 shares', '2.50 USDT', 'Claim 2.50 USDT on unknown-net'],
   ]);
-  fireEvent.click(view.getByRole('button', { name: 'Claim 1.5 USDT on BNB Smart Chain' }));
+  fireEvent.click(view.getByRole('button', { name: 'Claim 1.50 USDT on BNB Smart Chain' }));
   const review = view.getByRole('dialog', { name: 'Claim earnings' });
-  assert.match(review.textContent, /NetworkBNB Smart ChainEarnings to claim1\.5 USDT/);
+  assert.match(review.textContent, /NetworkBNB Smart ChainEarnings to claim1\.50 USDT/);
   fireEvent.click(within(review).getByRole('button', { name: 'Close dialog' }));
   assert.deepEqual([...reloaded].sort(), ['multichain/portfolio', 'projects/p1/supply']);
 });
@@ -570,7 +571,7 @@ test('holdings that could not be read are not passed off as none', () => {
 test('holders of a Coming soon project still see and claim what they have', () => {
   const { view } = open({ answers: { 'projects/p1': ok(project({ listingStatus: 'COMING_SOON' })), 'multichain/portfolio': ok(holding([{ chainId: 97, network: 'bsc-testnet', shares: '4', claimableAtomic: '1500000' }])) } });
   assert.equal(tag(view), 'Coming soonYou own 4 shares');
-  assert.ok(view.getByRole('button', { name: 'Claim 1.5 USDT on BNB Smart Chain' }));
+  assert.ok(view.getByRole('button', { name: 'Claim 1.50 USDT on BNB Smart Chain' }));
 });
 
 // ---------- The offer in the dock ----------
@@ -640,7 +641,7 @@ test('a page left for another project stays in the background without getting in
   const first = within(view.getByTestId('p1'));
   fireEvent.change(first.getByLabelText('Share quantity'), { target: { value: '12' } });
   fireEvent.click(first.getByRole('radio', { name: /^TRON/ }));
-  fireEvent.click(first.getByRole('button', { name: 'Claim 1.5 USDT on BNB Smart Chain' }));
+  fireEvent.click(first.getByRole('button', { name: 'Claim 1.50 USDT on BNB Smart Chain' }));
   await act(async () => { fireEvent.click(first.getByRole('button', { name: 'Send to reID' })); });
   assert.deepEqual(asked, ['multichain/transactions']);
   assert.equal(clock.intervals.size, 2, 'the page clock and the question about the claim');

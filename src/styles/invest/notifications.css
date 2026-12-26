@@ -2,7 +2,8 @@
 /* On phones the preferences end the page, down to the bottom of the screen when there is little above them. */
 .iv-page.iv-notifications { display: grid; grid-template: auto 1fr / minmax(0, 1fr); min-height: 100svh; padding-bottom: 0; }
 .iv-notifications .iv-content { grid-template-rows: auto 1fr; }
-.iv-notifications .iv-heading__actions { display: flex; margin-top: 10px; }
+.iv-notifications .iv-heading__actions { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 10px; }
+.iv-notifications__down { padding-inline: 2px; }
 
 /* One update. All of it is one link, except for the button that marks it as read. */
 .iv-update { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 20px; padding: 16px 0 17px; border-top: 1px solid var(--line); }
@@ -48,6 +49,7 @@
   .iv-tell + .iv-tell { margin-top: 24px; }
 }
 @media (min-width: 900px) {
+  .iv-notifications__down { display: none; }
   .iv-page.iv-notifications { padding-bottom: calc(var(--dock) + 120px); }
   .iv-notifications .iv-content { grid-template-rows: auto; grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr); align-items: start; gap: clamp(40px, 5vw, 88px); }
   .iv-prefs { margin-inline: 0; padding: 28px; border-radius: var(--r); }

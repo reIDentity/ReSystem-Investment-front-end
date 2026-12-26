@@ -113,7 +113,7 @@ function Preferences({ told }: { told: boolean }) {
     finally { saving.current = false; setBusy(false); }
   }
   return (
-    <Panel title="Preferences" className="iv-prefs">
+    <Panel title="Preferences" className="iv-prefs" id="preferences">
       {told && failed ? <p className="iv-empty">This information is unavailable right now.</p>
         : <DataState label="Loading your preferences…" loading={updates.isLoading} error={failed} onRetry={() => { void updates.mutate(); void email.mutate(); }} />}
       {chosen ? (
@@ -171,6 +171,8 @@ export function InvestorNotifications() {
     <main className="iv-page iv-notifications">
       <PageHead title="Notifications" subtitle="Your purchases, claims, revenue and support replies">
         <button type="button" className="btn btn--line btn--small" disabled={marking || updates.isLoading || Boolean(updates.error) || !items?.length} aria-busy={marking} onClick={() => void readAll()}>{marking ? "Marking as read…" : "Mark all as read"}</button>
+        {/* Every e-mail leads here to change what is sent. On a phone that part comes after the whole list. */}
+        {items?.length ? <a className="btn btn--text btn--small iv-notifications__down" href="#preferences">Preferences</a> : null}
       </PageHead>
       <div className="iv-content">
         <Panel title="Updates">

@@ -734,6 +734,30 @@ test('an old error is gone when the form for a new ticket is opened again', asyn
   assert.deepEqual([errors(s), notice()], [[], '']);
 });
 
+test('a link to one ticket, as in an e-mail, opens at its conversation on a phone', async () => {
+  const arrive = async (width, options, answers = {}) => {
+    window.matchMedia = query => ({ matches: width.includes(query) }); scrolled.length = 0;
+    let answer; const s = support({ support: () => new Promise((resolve, reject) => { answer = { resolve, reject }; }), 'support/beta': ticket('beta'), ...answers }, options);
+    await settle(); assert.deepEqual(scrolled, [], 'the list above has no height yet');
+    return { ...s, answer: how => act(async () => { how(answer); }) };
+  };
+  const phone = ['(max-width: 767px)'], shown = [['iv-talk', { behavior: 'instant', block: 'start' }]], tickets = list(ticket('alpha'), ticket('beta'));
+  const s = await arrive(phone, { initialTicket: 'beta' });
+  await s.answer(({ resolve }) => resolve(tickets)); await settle();
+  assert.deepEqual(scrolled, shown, 'at once, without a journey past the other tickets');
+  // Back from another page, or read again: the page stays where the reader left it.
+  s.show('hidden'); await settle(); s.show('visible'); await settle(); assert.deepEqual(scrolled, shown);
+  cleanup();
+  const failed = await arrive(phone, { initialTicket: 'beta' });
+  await failed.answer(({ reject }) => reject(problem('Support is resting.'))); await settle();
+  assert.deepEqual(scrolled, shown, 'the conversation is there, also when the list is not');
+  cleanup();
+  for (const [why, width, options] of [['a wide screen shows both', [], { initialTicket: 'beta' }], ['without a link the page starts at its top', phone, {}]]) {
+    const other = await arrive(width, options); await other.answer(({ resolve }) => resolve(tickets)); await settle();
+    assert.deepEqual(scrolled, [], why); cleanup();
+  }
+});
+
 test('a created ticket opens at once, and the form is empty again', async () => {
   const s = support({}, { write: async () => { s.platform.support = list(ticket('alpha'), ticket('beta'), ticket('created', { subject: 'Synthetic request' })); return { id: 'created' }; } }); await ready(s);
   choose(s, /Case beta/); await ready(s);

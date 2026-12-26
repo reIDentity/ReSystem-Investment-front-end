@@ -3,7 +3,7 @@
  * Purchase checks mirror backend src/portal.ts so the screen never offers a
  * quantity the backend refuses; the backend stays the authority.
  */
-import { units } from "./money.ts";
+import { digitsOf, units } from "./money.ts";
 
 const whole = (value: string | null | undefined): value is string => typeof value === "string" && /^[0-9]+$/.test(value);
 
@@ -94,7 +94,7 @@ export function purchaseNotice(input: { listingStatus?: string | null; kycStatus
   return null;
 }
 
-/** USDT micros as a plain amount, e.g. "30000000" → "30". */
+/** USDT micros as an amount: "30000000" → "30 USDT", "1034500000" → "1,034.50 USDT". */
 export function usdt(micros: string | null | undefined): string {
-  return whole(micros) ? `${units(micros, 6)} USDT` : "—";
+  return whole(micros) ? `${digitsOf("USDT", micros, 6)} USDT` : "—";
 }

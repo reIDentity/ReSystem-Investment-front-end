@@ -133,9 +133,19 @@ test('a project on INFRA is coming soon on the public pages too, whatever its co
 test('share counts that contradict each other sell nothing and are not drawn as a split', () => {
   for (const change of [{ available: '1993' }, { sold: '9' }]) {
     const wrong = () => row(project(A, 'IDOS'), supply(A, change), revenue(A)), why = JSON.stringify(change);
+    assert.deepEqual(plain(products(wrong()).map(p => [p.open, p.available, p.reserved, p.issued])), [[false, null, null, null]], why);
     const card = site([wrong()]).cards()[0]; assert.deepEqual(buttons(card), [], why); assert.ok(card.querySelector('dl [aria-label="Unavailable"]'), why); assert.doesNotMatch(text(card), /1,99\d shares/, why); cleanup();
     const main = page([wrong()]).view.container.querySelector('main'); assert.deepEqual(buttons(main), [], why); assert.match(text(main), /The share count could not be read right now/, why); cleanup();
   }
+});
+
+test('who holds how many shares is said only when the sale phases account for exactly the same shares', () => {
+  const read = (closed = {}, ...more) => { const [p] = products(row(project(A, 'IDOS'), supply(A, { phases: [phase({ number: 1, name: 'Private round', status: 'CLOSED', blocks: '500', sold: '300', available: '200', ...closed }), phase({ blocks: '1500', sold: '8', available: '1492' }), ...more], sold: '308', available: '1692' }))); return plain([p.open, p.available, p.reserved, p.issued, p.phases.map(({ left }) => left)]); };
+  assert.deepEqual(read(), [true, 1492, 8000, 308, [200, 1492]]);
+  // The open phase can still be bought from. What is not certain is who holds the rest.
+  assert.deepEqual(read({ sold: '400', available: '100' }), [true, 1492, 8000, null, [null, null]], 'phases that sold more than is gone');
+  assert.deepEqual(read({ sold: '200', available: '300' }), [true, 1492, 8000, null, [null, null]], 'phases that sold less than is gone');
+  assert.deepEqual(read({}, phase({ number: 3, name: 'Public round', status: 'DRAFT', blocks: '5000', sold: '0', available: '5000' })), [true, 1492, 8000, null, [null, null, null]], 'phases that promise more than is left');
 });
 
 test('an answer in a wrong shape counts as no answer, never as a zero', () => {
@@ -161,6 +171,8 @@ test('revenue is shown only from one fresh, complete and consistent answer', () 
   const [product] = products(open());
   assert.deepEqual(plain({ ...product.revenue, days: product.revenue.days.length }), { funded: 8, claimed: 1, unclaimed: 7, last30: 8, deposits: 2, days: 30 });
   assert.deepEqual(plain(product.deposits.map(d => [d.amount, d.network, d.url])), [['3 USDT', 'BNB Smart Chain Testnet', `https://testnet.bscscan.com/tx/${hash(2)}`], ['5 USDT', 'BNB Smart Chain Testnet', `https://testnet.bscscan.com/tx/${hash(1)}`]]);
+  const [cents] = products(row(project(A, 'IDOS'), supply(A), revenue(A, { payments: [payment(2, 2500000, 25), payment(1, 5500000, 23)] })));
+  assert.deepEqual(plain(cents.deposits.map(d => d.amount)), ['2.50 USDT', '5.50 USDT'], 'cents in full, like every other amount');
   const totals = revenue(A).totals;
   for (const [why, money] of Object.entries({
     stale: revenue(A, { fresh: false }), partial: revenue(A, { complete: false }), old: revenue(A, { readAt: '2026-12-25T11:50:00Z' }), foreign: revenue(B), 'more claimed than funded': revenue(A, { totals: { ...totals, claimedUsdtMicros: '9000000' } }),
@@ -340,6 +352,9 @@ test('contracts link to their explorer, and a project that is coming soon has no
   assert.equal(section.querySelectorAll('li').length, 1); // a network without a contract is not listed
   const link = within(section).getByRole('link', { name: 'View the BNB Smart Chain Testnet contract on its explorer' });
   assert.equal(link.getAttribute('href'), bsc.explorerUrl); assert.match(link.rel, /noopener/); assert.equal(section.querySelector('code').title, bsc.contract); cleanup();
+  // An address that arrives before its network is ready is not one to send people to.
+  const early = products(row(project(A, 'IDOS'), supply(A, { chains: [bsc, { ...sepolia, contract: `0x${'9'.repeat(40)}`, explorerUrl: 'https://sepolia.etherscan.io/' }] })))[0];
+  assert.deepEqual(plain(early.networks.map(({ contract, explorer }) => [contract, explorer])), [[bsc.contract, bsc.explorerUrl], [null, null]]);
   const soon = page([row(project(A, 'IDOS', { listingStatus: 'COMING_SOON' }), supply(A, { chains: [{ ...bsc, status: 'PENDING', contract: null, explorerUrl: null }] }))]);
   assert.match(text(soon.view.getByRole('heading', { name: 'Contracts' }).closest('section')), /The contracts are published when the project launches\./);
 });
@@ -349,7 +364,10 @@ test('copying a contract address says so, and a blocked clipboard leaves the add
   Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText: async () => { throw new Error('blocked'); } } });
   await act(async () => { fireEvent.click(button); }); assert.equal(button.textContent, 'Copy');
   Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText: async value => { copied.push(value); } } });
-  await act(async () => { fireEvent.click(button); }); assert.equal(button.textContent, 'Copied'); assert.deepEqual(copied, [bsc.contract]);
+  await act(async () => { fireEvent.click(button); }); assert.equal(button.textContent, 'Copied'); assert.deepEqual(copied, [bsc.contract]); cleanup();
+  const other = { ...sepolia, status: 'DEPLOYED', contract: `0x${'9'.repeat(40)}`, explorerUrl: `https://sepolia.etherscan.io/address/0x${'9'.repeat(40)}`, issued: '0', saleOpen: true };
+  const two = page([row(project(A, 'IDOS'), supply(A, { chains: [bsc, other] }), revenue(A))]);
+  await act(async () => { fireEvent.click(two.view.getByRole('button', { name: 'Copy the Ethereum Sepolia address' })); }); assert.equal(copied.at(-1), other.contract, 'each network copies its own');
 });
 
 test('only published PDF files with a valid address are offered as documents', () => {

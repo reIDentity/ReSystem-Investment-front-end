@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useId, type CSSProperties, type ReactNode } from "react";
 import type { MultichainPortfolioResponse, MultichainWalletResponse } from "@/lib/platform/api.generated";
 import { ART, type Cell } from "@/lib/blocks";
-import { units } from "@/lib/platform/money";
+import { digitsOf } from "@/lib/platform/money";
 import { formatShares } from "@/lib/platform/portal";
 import { Blocks } from "../blocks/Blocks";
 import { Go, Pixel, type PixelIcon } from "../blocks/Pixel";
@@ -17,8 +17,6 @@ function useWallet() {
   return { wallet: error ? undefined : data, error, isLoading, first: isLoading && !error, mutate };
 }
 
-/** Every digit of an amount, with cents written in full: "1,034.50", "0.123456". */
-const exact = (micros: bigint) => units(micros.toString(), 6).replace(/\.\d$/, "$&0");
 /** Enough of an address to recognise it by. */
 const short = (address: string) => `${address.slice(0, 8)}…${address.slice(-6)}`;
 
@@ -62,7 +60,7 @@ function NetworkCard({ network, sendIn }: { network: WalletNetwork; sendIn?: str
         <h3 id={name}>{known?.short ?? network.name}</h3>
         <Tag tone={read ? "green" : "amber"}>{read ? "Live" : "Unavailable"}</Tag>
       </header>
-      <Figure value={usdt === null ? null : exact(usdt)} unit="USDT" />
+      <Figure value={usdt === null ? null : digitsOf("USDT", usdt.toString(), 6)} unit="USDT" />
       <dl className="facts">
         <div><dt>Fee coin</dt><dd>{amount(network.native.balanceAtomic, network.native.decimals, network.native.symbol)}</dd></div>
         {/* Copied by hand, the short form still gives the whole address, for browsers that refuse the button. */}

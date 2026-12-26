@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { ChainsResponse, MultichainQuoteResponse, MultichainWalletResponse, ProjectSupplyResponse } from "@/lib/platform/api.generated";
 import { percent, plural } from "@/lib/format";
-import { units, validWhole } from "@/lib/platform/money";
+import { digitsOf, units, validWhole } from "@/lib/platform/money";
 import { BUY_BLOCK_LABELS, buyBlock, currentPhase, EARLY_ACCESS_NOTICE, earlyAccessAnswer, isOpen, priceHold } from "@/lib/platform/multichain-view";
 import { COMING_SOON_NOTICE, HNI_NOTICE, isComingSoon, KYC_NOTICE, lowestQuantity, meetsMinimum, minimumBlocks, purchaseNotice } from "@/lib/platform/portal";
 import type { Project } from "@/lib/platform/types";
@@ -24,7 +24,7 @@ const noSubscribe = () => () => undefined;
 const storedReferral = () => readReferralCookie(document.cookie);
 const shares = (n: bigint) => `${units(n.toString(), 0)} ${n === 1n ? "share" : "shares"}`;
 /** At most 6 decimals, unless that would show a real amount as nothing. */
-const shortened = (value: string, decimals: number) => { const text = units(value, decimals, 6); return text === "0" ? units(value, decimals) : text; };
+const shortened = (symbol: string, value: string, decimals: number) => { const text = digitsOf(symbol, value, decimals, 6); return text === "0" ? units(value, decimals) : text; };
 
 type Props = {
   project: Project;
@@ -71,7 +71,7 @@ export function Checkout({ project: p, supply: s, chains, now, shares: askedShar
     const coin = atomic(n?.native.balanceAtomic) ? BigInt(n.native.balanceAtomic) : null;
     const common = { chainId: c.chainId, network: c.network, where: networkName(c.network, c.name), coin: c.nativeSymbol, coinAtomic: coin, coinDecimals: n?.native.decimals ?? null };
     return [
-      { ...common, key: `${c.chainId}:USDT`, asset: "USDT", balance: usdt === null ? "Balance unavailable" : `You have ${units(usdt.toString(), 6, 2)} USDT`, enough: costMicros === null || usdt === null ? null : usdt >= costMicros, noFee: coin === 0n },
+      { ...common, key: `${c.chainId}:USDT`, asset: "USDT", balance: usdt === null ? "Balance unavailable" : `You have ${digitsOf("USDT", usdt.toString(), 6, 2)} USDT`, enough: costMicros === null || usdt === null ? null : usdt >= costMicros, noFee: coin === 0n },
       // A coin payment is checked against the live quote below; until then only an empty balance is known to be short.
       { ...common, key: `${c.chainId}:NATIVE`, asset: "NATIVE", balance: n && coin !== null ? `You have ${units(coin.toString(), n.native.decimals, 4)} ${c.nativeSymbol}` : "Balance unavailable", enough: coin === 0n ? false : null, noFee: false },
     ] satisfies Pay[];
@@ -106,7 +106,7 @@ export function Checkout({ project: p, supply: s, chains, now, shares: askedShar
   const symbol = asset === "USDT" ? "USDT" : pay?.coin ?? "";
   const waitingForPrice = allowed && !q && !quote.error;
   // USDT costs the listed price, shown while the quote confirms it; a network coin is priced by the quote alone.
-  const cost = q ? shortened(q.costAtomic, q.decimals) : waitingForPrice && asset === "USDT" && costMicros !== null ? units(costMicros.toString(), 6) : null;
+  const cost = q ? shortened(symbol, q.costAtomic, q.decimals) : waitingForPrice && asset === "USDT" && costMicros !== null ? digitsOf("USDT", costMicros.toString(), 6) : null;
   const hold = q ? priceHold(q.validForSeconds) : null;
   // The price the total was made of. The listed one can be a few seconds older.
   const sharePrice = atomic(q?.priceUsdtMicros) ? q.priceUsdtMicros : price?.toString() ?? null;
@@ -169,7 +169,7 @@ export function Checkout({ project: p, supply: s, chains, now, shares: askedShar
       <div className="iv-order">
         <div className="iv-order__total" aria-live="polite" aria-busy={waitingForPrice}>
           <Figure value={cost} unit={symbol} />
-          <p className="fine">{q ? [asset === "NATIVE" ? `${units(q.usdMicros, 6)} USDT at today's rate` : null, hold ? `Price held for ${hold} once sent to reID` : null].filter(Boolean).join(" · ") || "Confirmed price" : waitingForPrice ? "Checking the price…" : quote.error ? "The price could not be confirmed" : saleLimit === null ? "The price could not be read" : saleLimit === 0n ? "Not on sale right now" : "Choose how many shares"}</p>
+          <p className="fine">{q ? [asset === "NATIVE" ? `${digitsOf("USDT", q.usdMicros, 6)} USDT at today's rate` : null, hold ? `Price held for ${hold} once sent to reID` : null].filter(Boolean).join(" · ") || "Confirmed price" : waitingForPrice ? "Checking the price…" : quote.error ? "The price could not be confirmed" : saleLimit === null ? "The price could not be read" : saleLimit === 0n ? "Not on sale right now" : "Choose how many shares"}</p>
         </div>
         {drawing}
         <div className="stepper" role="group" aria-label="Number of shares">
@@ -204,7 +204,7 @@ export function Checkout({ project: p, supply: s, chains, now, shares: askedShar
         {noFee ? <p className="note" id={fee}>You also need a little {pay.coin} for the network fee. <Link className="iv-text-link" href={`/invest/deposit?network=${pay.network}&asset=fee`}>Add {pay.coin}</Link></p> : null}
 
         <dl className="facts">
-          <div><dt>Price per share</dt><dd>{sharePrice === null ? "—" : `${units(sharePrice, 6)} USDT`}</dd></div>
+          <div><dt>Price per share</dt><dd>{sharePrice === null ? "—" : `${digitsOf("USDT", sharePrice, 6)} USDT`}</dd></div>
           {remaining !== null && saleLimit ? <div><dt>Left in this phase</dt><dd>{shares(remaining)}</dd></div> : null}
           {minBlocks > 1 ? <div><dt>Minimum order</dt><dd>{plural(minBlocks, "share")}</dd></div> : null}
           {current?.whitelist ? <div><dt>Early access</dt><dd>{earlyAccess === undefined ? "Checked with the price" : earlyAccess ? "You are approved" : "Not approved yet"}</dd></div> : null}

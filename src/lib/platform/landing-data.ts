@@ -4,7 +4,7 @@ import { multichainSaleLimit, multichainState, phaseState, saleStage, SALE_STAGE
 import type { Project } from "./types";
 import { publishedLandingProject, landingProjectStats } from "./landing-project";
 import { readRevenueSeries, type VerifiedRevenueSeries } from "./revenue-values";
-import { units, type AssetTotals } from "./money";
+import { digitsOf, type AssetTotals } from "./money";
 import { COMING_SOON_LABEL, isComingSoon } from "./portal";
 
 export const LANDING_REFRESH_MS = 60000;
@@ -109,7 +109,7 @@ function infraLandingProject(project: Project, chain: unknown, revenue: unknown,
           if (!object(row) || typeof row.tx_hash !== "string" || !/^0x[0-9a-f]{64}$/i.test(row.tx_hash) || !uint(row.block_number) || BigInt(row.block_number) > BigInt(series.confirmedBlock) || BigInt(row.block_number) < BigInt(project.publicationBlock!) || !object(row.args_json) || !uint(row.args_json.amount) || ![0, 1, "0", "1"].includes(row.args_json.asset as number)) { validHistory = false; break; }
           const asset = String(row.args_json.asset) === "0" ? "REAED" : "USDT";
           sum[asset] += BigInt(row.args_json.amount);
-          result.push({ id: `${project.id}-${row.tx_hash}-${i}`, projectId: project.id, name: project.title, hash: row.tx_hash, block: row.block_number, asset, amount: row.args_json.amount, display: `${units(row.args_json.amount, asset === "REAED" ? 18 : 6)} ${asset === "REAED" ? "reAED" : "USDT"}`, url: `${publicExplorer}/tx/${row.tx_hash}` });
+          result.push({ id: `${project.id}-${row.tx_hash}-${i}`, projectId: project.id, name: project.title, hash: row.tx_hash, block: row.block_number, asset, amount: row.args_json.amount, display: `${digitsOf(asset, row.args_json.amount, asset === "REAED" ? 18 : 6)} ${asset === "REAED" ? "reAED" : "USDT"}`, url: `${publicExplorer}/tx/${row.tx_hash}` });
         }
         if (validHistory && sum.REAED === f.REAED && sum.USDT === f.USDT) payments = result;
       }
@@ -158,7 +158,7 @@ export function multichainRevenue(project: Project, revenue: unknown, issued: bi
     totals: { today: usdt(today), month: usdt(month), todayPerShare: usdt(perShare(today)), monthPerShare: usdt(perShare(month)), cumulativePerShare: usdt(perShare(funded)) } };
   let payments: LandingPayment[] | null = null;
   if (!r.paymentsTruncated) {
-    const list = r.payments.map((p, i) => ({ id: `${project.id}-${p.chainId}-${p.txHash}-${i}`, projectId: project.id, name: project.title, hash: p.txHash, block: p.block, asset: "USDT" as const, amount: p.usdtMicros, display: `${units(p.usdtMicros, 6)} USDT`, url: p.explorerUrl, network: p.name, at: p.at ? Date.parse(p.at) : undefined }));
+    const list = r.payments.map((p, i) => ({ id: `${project.id}-${p.chainId}-${p.txHash}-${i}`, projectId: project.id, name: project.title, hash: p.txHash, block: p.block, asset: "USDT" as const, amount: p.usdtMicros, display: `${digitsOf("USDT", p.usdtMicros, 6)} USDT`, url: p.explorerUrl, network: p.name, at: p.at ? Date.parse(p.at) : undefined }));
     if (list.reduce((a, p) => a + BigInt(p.amount), 0n) === funded) payments = list;
   }
   return { series, funded: usdt(funded), claimed: usdt(claimed), reserve: usdt(funded - claimed), last30: usdt(BigInt(r.totals.last30DaysUsdtMicros)), payments };

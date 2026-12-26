@@ -231,9 +231,9 @@ test('a second request never opens over a review, so the one on screen is the on
   const two = holdings();
   two.items[0].chains.push({ chainId: TRON.chainId, network: TRON.network, contract: '0xd', shares: '1', claimableAtomic: '250000', claimedAtomic: '0', usdtDecimals: 6 });
   const { view, sent } = project({ portfolio: two });
-  press(view, 'Claim 1.5 USDT on BNB Smart Chain');
+  press(view, 'Claim 1.50 USDT on BNB Smart Chain');
   press(view, 'Claim 0.25 USDT on TRON');
-  assert.deepEqual(facts(view), ['Network: BNB Smart Chain', 'Earnings to claim: 1.5 USDT']);
+  assert.deepEqual(facts(view), ['Network: BNB Smart Chain', 'Earnings to claim: 1.50 USDT']);
   send(view);
   await ready(view);
   assert.deepEqual(sent().map(call => plain(call.body)), [CLAIM]);
@@ -409,7 +409,7 @@ test('while an order is still on its way after its review was closed, Buy waits'
   await act(async () => { release(); });
   assert.deepEqual(buying(view), free, 'it has arrived, and the platform refuses a second one while it waits');
   // A claim buys nothing, so it does not hold up a purchase.
-  press(view, 'Claim 1.5 USDT on BNB Smart Chain');
+  press(view, 'Claim 1.50 USDT on BNB Smart Chain');
   send(view);
   await waitFor(() => assert.equal(sent().length, 3));
   leave(view);
@@ -702,7 +702,7 @@ test('success for a purchase offers View my shares, Activity and Close', async (
 test('a claim shows its amount and network, needs the fee coin, and ends on the earnings page', async () => {
   const empty = review({ command: CLAIM, resources: { 'multichain/wallet': ok(holds('0', '0')) } });
   assert.ok(empty.view.getByRole('dialog', { name: 'Claim earnings' }));
-  assert.deepEqual(facts(empty.view), ['Network: BNB Smart Chain', 'Earnings to claim: 1.5 USDT']);
+  assert.deepEqual(facts(empty.view), ['Network: BNB Smart Chain', 'Earnings to claim: 1.50 USDT']);
   assert.deepEqual(steps(empty.view), [['active', 'Claim your earnings', 'Ready for your review']]);
   assert.ok(empty.view.getByText('Network fee paid separately in BNB.'));
   assert.ok(empty.view.getByText(/You need a little BNB for the network fee\./));
@@ -729,15 +729,19 @@ test('a claim keeps showing its own amount once the balance is empty', async () 
   send(view);
   await ready(view);
   portfolio.data = holdings({ claimableAtomic: '0', claimedAtomic: '1500000' }); again();
-  assert.deepEqual(facts(view), ['Network: BNB Smart Chain', 'Earnings to claim: 1.5 USDT']);
+  assert.deepEqual(facts(view), ['Network: BNB Smart Chain', 'Earnings to claim: 1.50 USDT']);
   await clock.tick();
-  assert.deepEqual(facts(view), ['Network: BNB Smart Chain', 'Earnings claimed: 1.5 USDT']);
+  assert.deepEqual(facts(view), ['Network: BNB Smart Chain', 'Earnings claimed: 1.50 USDT']);
 });
 
 test('the amount of a purchase, with every digit, and of a claim stay on one line on any screen', () => {
   const coin = { unit: { symbol: 'BNB', decimals: 18 }, payWith: 'BNB on BNB Smart Chain' };
   const line = view => { const row = view.container.querySelector('.iv-review__total'); return [row.querySelector('dt').textContent, row.querySelector('dd').textContent, row.style.getPropertyValue('--n')]; };
   assert.deepEqual(line(review({ command: { ...BUY, asset: 'NATIVE', amountAtomic: '41234567890123456' }, props: coin }).view), ['Total', '0.041234567890123456 BNB', '24']);
+  cleanup();
+  assert.deepEqual(line(review({ command: { ...BUY, asset: 'NATIVE', amountAtomic: '500000000000000000' }, props: coin }).view), ['Total', '0.5 BNB', '7']);
+  cleanup();
+  assert.deepEqual(line(review({ command: { ...BUY, amountAtomic: '50500000' } }).view), ['Total', '50.50 USDT', '10'], 'as it was at checkout');
   cleanup();
   const earnings = ok(holdings({ claimableAtomic: '1234567890123456789', usdtDecimals: 18 }));
   assert.deepEqual(line(review({ command: CLAIM, resources: { 'multichain/portfolio': earnings } }).view), ['Earnings to claim', '1.234567 USDT', '13']);
@@ -833,6 +837,18 @@ test('a review closed while it is still being sent to reID is not offered as "Co
   await act(async () => { release(); });
   assert.deepEqual(calls.map(call => call.path), ['multichain/transactions', 'multichain/transactions/t1/submit'], 'the one request is finished, and shows in Activity');
   absent(view.queryByRole('dialog'));
+  cleanup();
+  // The same a moment later: the platform has the order, and is handing it to reID.
+  const handing = project({ answer: path => (path.endsWith('/submit') ? new Promise(resolve => { release = () => resolve(intent('t1', 'AWAITING_APPROVAL')); }) : intent('t1', 'CREATED')) });
+  buy(handing.view);
+  send(handing.view);
+  await waitFor(() => assert.equal(handing.calls.length, 2));
+  press(handing.view, 'Close dialog');
+  press(handing.view, 'Close');
+  absent(handing.view.queryByRole('dialog'));
+  assert.equal(waitingNote(handing.view), null, 'a second copy of the review would hand the same order over twice');
+  await act(async () => { release(); });
+  assert.equal(handing.calls.length, 2);
 });
 
 test('when the browser closes a waiting review itself, the checkout can still reopen it', async () => {
@@ -853,7 +869,7 @@ test('looking at another review does not forget the one that is still waiting', 
   send(view);
   await ready(view);
   press(view, 'Browser closes dialog');
-  press(view, 'Claim 1.5 USDT on BNB Smart Chain');
+  press(view, 'Claim 1.50 USDT on BNB Smart Chain');
   assert.ok(view.getByRole('dialog', { name: 'Claim earnings' }));
   press(view, 'Close dialog');
   assert.equal(waitingNote(view), 'Purchase waiting for approval – Continue');
@@ -881,7 +897,7 @@ test('a request that was picked up again and ended is no longer offered', async 
 
 test('a claim left waiting on a Coming soon project can be picked up again', async () => {
   const { view, sent } = project({ listingStatus: 'COMING_SOON', portfolio: holdings() });
-  press(view, 'Claim 1.5 USDT on BNB Smart Chain');
+  press(view, 'Claim 1.50 USDT on BNB Smart Chain');
   send(view);
   await ready(view);
   press(view, 'Browser closes dialog');

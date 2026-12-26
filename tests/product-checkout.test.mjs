@@ -530,6 +530,19 @@ test('a price for another amount, asset or network is never used', () => {
   }
 });
 
+test('an amount with cents is written out in every line of checkout, and a fee coin keeps its own digits', () => {
+  const price = { phase: { priceUsdtMicros: '12625000' } }, balances = walletOf(holds(BNB, { usdt: '75500000', coin: String(COIN / 2n) }));
+  const { view } = checkout({ ...price, balances });
+  assert.deepEqual([total(view), facts(view)['Price per share'], buyButton(view).textContent], ['50.50 USDT', '12.625 USDT', 'Buy 4 shares · 50.50 USDT']);
+  assert.ok(view.getByText('You have 75.50 USDT'));
+  payWith(view, 'BNB');
+  assert.ok(view.getByText('You have 0.5 BNB'));
+  assert.equal(total(view), '0.16 BNB');
+  assert.match(totalNote(view), /^50\.50 USDT at today's rate/);
+  cleanup();
+  assert.equal(total(checkout({ ...price, quote: () => loading }).view), '50.50 USDT', 'and so is the listed total while the price is checked');
+});
+
 test('the price per share is the one the total was made of, even when the listed price is a moment older', () => {
   const { view } = checkout({ quote: { priceUsdtMicros: '26000000', costAtomic: '104000000', usdMicros: '104000000' } });
   assert.equal(facts(view)['Price per share'], '26 USDT');

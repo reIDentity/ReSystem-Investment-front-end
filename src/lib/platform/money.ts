@@ -18,6 +18,11 @@ export function units(value: string | null | undefined, places: number, maxPlace
   const fraction = places ? padded.slice(-places).slice(0, maxPlaces).replace(/0+$/, "") : "";
   return `${integer.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}${fraction ? `.${fraction}` : ""}`;
 }
+/** The digits of an amount, as its currency is written. USDT is money: "1,034" or "1,034.50". A fee coin keeps its own: "0.5". */
+export function digitsOf(symbol: string, value: string | null | undefined, places: number, maxPlaces = places): string {
+  const text = units(value, places, maxPlaces);
+  return symbol === "USDT" ? text.replace(/\.\d$/, "$&0") : text;
+}
 export function safeAddress(value: string): string {
   if (!/^0x[0-9a-fA-F]{40}$/.test(value) || /^0x0{40}$/i.test(value)) throw new Error("Enter a valid, nonzero INFRA wallet address."); return value;
 }

@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import type { MultichainWalletResponse } from "@/lib/platform/api.generated";
 import { ART, type Cell } from "@/lib/blocks";
-import { units } from "@/lib/platform/money";
+import { digitsOf } from "@/lib/platform/money";
 import { Blocks } from "../blocks/Blocks";
 import { Segmented } from "../blocks/Segmented";
 import { CopyButton, DataState, GoLink, Loading, PageHead, Panel, Tag } from "./InvestorUI";
@@ -47,7 +47,7 @@ function Address({ value }: { value: string }) {
 function useArrivals(networks: readonly WalletNetwork[] = []) {
   const [counts, setCounts] = useState<Record<string, { from: string; last: string }>>({});
   const balances = networks.flatMap(n => [{ ...n.usdt, symbol: "USDT" }, n.native].flatMap(b => (
-    atomic(b.balanceAtomic) ? [{ key: `${b.symbol} on ${networkName(n.network)}`, now: b.balanceAtomic, decimals: b.decimals }] : []
+    atomic(b.balanceAtomic) ? [{ key: `${b.symbol} on ${networkName(n.network)}`, symbol: b.symbol, now: b.balanceAtomic, decimals: b.decimals }] : []
   )));
   const moved = balances.filter(b => counts[b.key]?.last !== b.now);
   if (moved.length) setCounts({ ...counts, ...Object.fromEntries(moved.map(({ key, now }) => {
@@ -55,9 +55,9 @@ function useArrivals(networks: readonly WalletNetwork[] = []) {
     // A balance that fell was spent. The count starts again there: what is left of a deposit is not a smaller deposit.
     return [key, { from: before && BigInt(now) >= BigInt(before.last) ? before.from : now, last: now }];
   })) });
-  return balances.flatMap(({ key, now, decimals }) => {
+  return balances.flatMap(({ key, symbol, now, decimals }) => {
     const arrived = BigInt(now) - BigInt(counts[key]?.from ?? now);
-    return arrived > 0 ? [`+${units(String(arrived), decimals)} ${key}`] : [];
+    return arrived > 0 ? [`+${digitsOf(symbol, String(arrived), decimals)} ${key}`] : [];
   });
 }
 

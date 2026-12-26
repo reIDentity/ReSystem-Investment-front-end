@@ -1,5 +1,5 @@
 import type { MultichainPortfolioResponse, MultichainWalletResponse } from "@/lib/platform/api.generated";
-import { units } from "@/lib/platform/money";
+import { digitsOf } from "@/lib/platform/money";
 import { unitsPerBlockOf } from "@/lib/platform/portal";
 
 export type WalletNetwork = MultichainWalletResponse["networks"][number];
@@ -23,8 +23,8 @@ export const FEE_COIN_GUIDE: Partial<Record<string, { amount: string; purchases:
 /** The platform sends every amount as a whole number of the smallest unit. */
 export const atomic = (value: string | null | undefined): value is string => typeof value === "string" && /^[0-9]+$/.test(value);
 
-/** "1,034.5 USDT", or a dash while the amount is unknown. */
-export const amount = (value: string | null | undefined, decimals: number, symbol: string) => (atomic(value) ? `${units(value, decimals, Math.min(decimals, 6))} ${symbol}` : "—");
+/** "1,034.50 USDT", or a dash while the amount is unknown. */
+export const amount = (value: string | null | undefined, decimals: number, symbol: string) => (atomic(value) ? `${digitsOf(symbol, value, decimals, Math.min(decimals, 6))} ${symbol}` : "—");
 
 /**
  * How many units make one share on this network. The contracts of one project can differ: an older one counts whole
@@ -39,12 +39,7 @@ export function usdtSix(value: string | null | undefined, decimals: number) {
 }
 
 /** A large USDT figure: cents are enough, unless the amount is smaller than a cent. */
-export function usdtFigure(micros: bigint) {
-  if (micros % 1000000n === 0n) return units(micros.toString(), 6);
-  if (micros < 10000n) return units(micros.toString(), 6);
-  const cents = units(micros.toString(), 6, 2);
-  return /\.\d$/.test(cents) ? `${cents}0` : cents;
-}
+export const usdtFigure = (micros: bigint) => digitsOf("USDT", micros.toString(), 6, micros < 10000n ? 6 : 2);
 
 const sum = (holdings: readonly Holding[], field: "claimableAtomic" | "claimedAtomic") => {
   let total = 0n, complete = true;

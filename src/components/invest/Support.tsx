@@ -251,6 +251,13 @@ const BUBBLE = ["#########", "#########", "##o#o#o##", "#########", "#########",
 const bubble = (mark: string) => BUBBLE.flatMap((row, y) => [...row].flatMap((c, x): Cell[] => (c === mark ? [[x, 6 - y, 0], [x, 6 - y, 1]] : [])));
 const TALK = [...bubble("o"), ...bubble("#")];
 
+/** On a phone the conversation sits below the ticket list, so it is brought into view when a ticket is chosen. */
+function showConversation(talk: HTMLElement | null, behavior: "instant" | "smooth") {
+  if (!window.matchMedia?.("(max-width: 767px)").matches) return;
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  talk?.scrollIntoView?.({ behavior: reduce ? "auto" : behavior, block: "start" });
+}
+
 export function InvestorSupport({ initialTicket }: { initialTicket?: string }) {
   const { user, live } = usePlatform();
   const { mutate } = useSWRConfig();
@@ -270,12 +277,17 @@ export function InvestorSupport({ initialTicket }: { initialTicket?: string }) {
     void tickets.mutate();
     if (ticketId) for (const path of [`support/${ticketId}`, `support/${ticketId}/attachments:all`]) void mutate([user.id, path]);
   };
+  // A link to one ticket, as in an e-mail, opens at its conversation. The list above it has its height only once it is read.
+  const listed = Boolean(tickets.data || tickets.error);
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (!initialTicket || !listed || arrived.current) return;
+    arrived.current = true;
+    showConversation(conversation.current, "instant");
+  }, [initialTicket, listed]);
   function choose(id: string) {
     setSelected(id);
-    // On a phone the conversation sits below the ticket list; bring it into view when a ticket is chosen.
-    if (!window.matchMedia?.("(max-width: 767px)").matches) return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    conversation.current?.scrollIntoView?.({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    showConversation(conversation.current, "smooth");
   }
   return (
     <main className="iv-page iv-support">

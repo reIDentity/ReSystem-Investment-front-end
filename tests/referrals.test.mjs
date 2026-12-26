@@ -279,6 +279,20 @@ test('both choices say what they are worth, look the same, and are named after t
   // An amount that is not known is left out of the button, never shown as 0.
   assert.deepEqual(within(unknown).getAllByRole('button').map(button => [button.textContent, button.getAttribute('aria-label')]), [['Take shares', 'Take shares for project commission of 5 Dec 2026'], ['Take cash', 'Take cash for project commission of 5 Dec 2026']]);
   assert.ok(within(unknown).getByText('Shares: — worth (30%)'));
+  cleanup();
+  const [cents] = rowsOf(referrals({ ledger: listOf(commission('c1', { baseUsdtMicros: '150500000', sharesValueUsdtMicros: '45150000', cashUsdtMicros: '22500000' })) }).view);
+  assert.deepEqual([part(cents, 'base'), ...within(cents).getAllByRole('button').map(button => button.textContent)], ['150.50 USDTPurchase', 'Take 45.15 USDT in shares', 'Take 22.50 USDT cash']);
+});
+
+test('a commission that waits for a choice is announced at the top, with the way down to it', async () => {
+  const jump = view => view.queryByRole('link', { name: /^Choose shares or cash for your / });
+  const { view } = referrals({ ledger: listOf(commission('c1'), commission('c2', inCash)), api: async () => commission('c1', inCash) });
+  assert.equal(jump(view).textContent, 'Choose shares or cash for your commission');
+  assert.equal(view.container.querySelector(jump(view).getAttribute('href')), section(view, 'Commissions'));
+  choose(view, 'Take 15 USDT cash'); await act(async () => { fireEvent.click(confirmIn(view.getByRole('dialog'))); });
+  assert.equal(jump(view), null, 'nothing left to choose'); cleanup();
+  assert.equal(jump(referrals({ ledger: listOf(commission('c1'), commission('c2')) }).view).textContent, 'Choose shares or cash for your commissions'); cleanup();
+  for (const ledger of [listOf(commission('c1', inCash), commission('c2', { status: 'CANCELLED' })), listOf(), loading, failed()]) { assert.equal(jump(referrals({ ledger }).view), null); cleanup(); }
 });
 
 test('commission statuses are plain and dates read like "21 Dec 2026"', () => {

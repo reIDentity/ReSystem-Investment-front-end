@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { proxyConfig, proxyPlatform } from '../src/lib/platform/proxy.ts';
-import { atomic, units, decimals, whole, validWhole, safeAddress, safeApproval } from '../src/lib/platform/money.ts';
+import { atomic, digitsOf, units, decimals, whole, validWhole, safeAddress, safeApproval } from '../src/lib/platform/money.ts';
 import { publicIpfsUrl } from '../src/lib/platform/media.ts';
 const config=proxyConfig({PLATFORM_API_BASE:'http://127.0.0.1:3005/v1',PLATFORM_APP_ORIGIN:'https://localhost:3002'});
 const request=(path='multichain/transactions',options={})=>new Request('https://localhost:3002/api/platform/'+path,options);
@@ -52,6 +52,11 @@ test('OAuth uses manual trusted redirects; hostile Location never escapes to bro
 });
 test('upstream outage returns honest 503 without fabricating financial data',async()=>{
  const res=await proxyPlatform(request('multichain/portfolio'),['multichain','portfolio'],config,async()=>{throw Error('private upstream detail')});assert.equal(res.status,503);const text=await res.text();assert.ok(!text.includes('private upstream'));assert.ok(!text.includes('balanceAtomic'));
+});
+test('USDT is written as money with its cents in full, and a fee coin with its own digits',()=>{
+ for(const [value,text] of [['1034000000','1,034'],['1034500000','1,034.50'],['500000','0.50'],['12340000','12.34'],['12345000','12.345'],['1','0.000001'],['0','0']])assert.equal(digitsOf('USDT',value,6),text);
+ assert.equal(digitsOf('USDT','99509999',6,2),'99.50');assert.equal(digitsOf('USDT','500000000000000000',18),'0.50');assert.equal(digitsOf('USDT',null,6),'Unavailable');
+ assert.equal(digitsOf('BNB','500000000000000000',18),'0.5');assert.equal(digitsOf('TRX','184250000',6,1),'184.2');assert.equal(digitsOf('REAED','3600000000000000000',18),'3.6');
 });
 test('exact atomic arithmetic preserves minimum units and values above Number safe precision',()=>{
  assert.equal(atomic('0.000001',6),'1');assert.equal(atomic('0.000000000000000001',18),'1');assert.equal(atomic('9007199254740993.123456',6),'9007199254740993123456');assert.equal(units('9007199254740993123456',6),'9,007,199,254,740,993.123456');

@@ -254,7 +254,8 @@ test('amounts are never rounded to nothing, and an unknown figure is a dash inst
   // Staff can set a price with all six decimals of USDT. Checkout charges them, so every page shows them.
   assert.deepEqual([12.345, 0.0125, 1.000001, 1234567.891234].map(usdt), ['12.345', '0.0125', '1.000001', '1,234,567.891234']);
   assert.deepEqual([0.1 * 3, 1.1 * 10, 12.345 * 3, 1.005 * 1000].map(usdt), ['0.30', '11', '37.035', '1,005'], 'what a computer adds to a product of two numbers is not shown');
-  assert.deepEqual([0, 0.004, 0.01, 105, 1234567.891].map(usd), ['$0.00', '< $0.01', '$0.01', '$105.00', '$1,234,567.89']);
+  // Dollars go to the nearest cent, and a little revenue never reads as none.
+  assert.deepEqual([0, 0.004, 0.01, 12.344, 12.346, 105, 1234567.891].map(usd), ['$0.00', '< $0.01', '$0.01', '$12.34', '$12.35', '$105.00', '$1,234,567.89']);
   assert.deepEqual([0, 0.004, 0.01, 0.0451, 12.5, 100].map(percent), ['0%', '<0.01%', '0.01%', '0.05%', '12.5%', '100%']);
   assert.deepEqual([plural(1, 'share'), plural(0, 'share'), plural(1992, 'share')], ['1 share', '0 shares', '1,992 shares']); assert.equal(count(1234567), '1,234,567');
   assert.equal(shortDate('2026-12-05'), '5 Dec'); assert.equal(clock(Date.parse('2026-12-25T09:07:59Z')), '25 Dec, 09:07 UTC');
