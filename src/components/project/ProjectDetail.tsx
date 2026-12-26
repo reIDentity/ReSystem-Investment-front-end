@@ -120,12 +120,15 @@ export function ProjectPhases({ product: p }: { product: SiteProduct }) {
   );
 }
 
-export function ProjectRevenue({ product: p }: { product: SiteProduct }) {
+/** Confirmed revenue. `asking` while the page around it still reads it, or says itself that it could not. */
+export function ProjectRevenue({ product: p, asking = false }: { product: SiteProduct; asking?: boolean }) {
   const r = p.revenue;
   const deposits = p.deposits?.slice(0, 5) ?? [];
+  const words = r ? (r.funded ? null : "No revenue paid yet.") : asking || p.comingSoon ? null : "We couldn’t load revenue right now.";
   return (
     <section>
       <h3>Revenue so far</h3>
+      {words ? <p className="detail__say">{words}</p> : null}
       <dl className="facts">
         <div><dt>Funded, all time</dt><dd><Known value={r}>{usd(r?.funded ?? 0)}</Known></dd></div>
         <div><dt>Funded, last 30 days</dt><dd><Known value={r?.last30}>{usd(r?.last30 ?? 0)}</Known></dd></div>

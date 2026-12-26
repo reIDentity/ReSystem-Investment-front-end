@@ -132,7 +132,7 @@ function MultichainProduct({ id, project, ...choice }: { id: string; project: Pr
             : owned && holding ? <Yours holding={holding} chains={chains.data?.chains} per={per} review={review} refresh={refresh} /> : null}
           <ProjectHolders product={product} />
           <ProjectPhases product={product} />
-          <div className="iv-product__revenue"><ProjectRevenue product={product} /><DataState label="Loading revenue…" loading={revenue.isLoading} error={revenue.error} onRetry={() => void revenue.mutate()} /></div>
+          <div className="iv-product__revenue"><ProjectRevenue product={product} asking={revenue.isLoading || Boolean(revenue.error)} /><DataState label="Loading revenue…" loading={revenue.isLoading} error={revenue.error} onRetry={() => void revenue.mutate()} /></div>
           <div><ProjectContracts product={product} /><ProjectDocuments product={product} /></div>
         </div>
       </> : null}

@@ -315,7 +315,7 @@ test('share counts that contradict each other are shown as unknown, and nothing 
     const checkout = document.getElementById('invest'), button = checkout.querySelector('.iv-pay__go button.btn');
     assert.equal(button.disabled, true, why);
     assert.equal(document.getElementById(button.getAttribute('aria-describedby')).textContent, 'The sale could not be checked right now, so nothing can be bought.', why);
-    assert.deepEqual(facts(checkout), { 'Price per share': '—', 'Minimum order': '4 shares', 'Network fee': 'Extra, in the network’s coin' }, why);
+    assert.deepEqual(facts(checkout), { 'Price per share': '—', 'Minimum order': '4 shares', 'Network fee': 'Paid in addition, from your fee coin balance' }, why);
     assert.ok(!requested.some(([path]) => path.includes('multichain-quote')), `${why}: no price is asked for`);
     absent(view.queryByRole('link', { name: 'Buy shares' }), why);
     assert.deepEqual(silentDashes(view), [], why);
@@ -394,12 +394,14 @@ test('verified revenue shows what was funded and claimed, with the latest deposi
   const explorer = within(deposits[0]).getByRole('link', { name: 'View the 1 USDT deposit on its explorer' });
   assert.deepEqual([explorer.getAttribute('href'), explorer.getAttribute('target'), explorer.getAttribute('rel')], ['https://explorer.example/tx/1', '_blank', 'noopener noreferrer']);
   assert.ok(within(box).getByText('The indicative yield is entered by the project operator and is not a guaranteed return. Earnings depend on revenue that is actually funded.'));
+  absent(box.querySelector('.detail__say'), 'the figures speak for themselves');
 });
 
 test('a verified zero is a zero, and no yield is made up', () => {
   const { view } = open({ answers: { 'projects/p1': ok(project({ indicativeYieldBps: null, indicativeYieldMaxBps: null })), 'projects/p1/multichain/revenue': ok(revenue({ funded: 0n, claimed: 0n, last30: 0n })) } });
   assert.deepEqual(facts(section(view, 'Revenue so far')), { 'Funded, all time': '$0.00', 'Funded, last 30 days': '$0.00', 'Claimed by holders': '$0.00', 'Indicative yield': 'Not set' });
   absent(within(section(view, 'Revenue so far')).queryByRole('list'));
+  assert.equal(section(view, 'Revenue so far').querySelector('.detail__say').textContent, 'No revenue paid yet.');
 });
 
 test('revenue that is stale, incomplete, contradictory or about something else is a dash, never a number', () => {
@@ -411,6 +413,7 @@ test('revenue that is stale, incomplete, contradictory or about something else i
     const box = section(view, 'Revenue so far');
     assert.deepEqual(facts(box), { 'Funded, all time': '—', 'Funded, last 30 days': '—', 'Claimed by holders': '—', 'Indicative yield': '10–30% a year' }, name);
     absent(within(box).queryByRole('list'), name);
+    assert.equal(box.querySelector('.detail__say').textContent, 'We couldn’t load revenue right now.', name);
     assert.deepEqual(silentDashes(view), [], name);
     cleanup();
   }
@@ -428,6 +431,8 @@ test('a revenue record that names one asset twice counts as unknown, and none of
     return siteProduct(answer, [answer]).revenue;
   };
   assert.deepEqual(plain([read([reaed, usdt]).funded, read([reaed, usdt]).claimed, read([reaed, usdt]).unclaimed]), [105, 0, 105]);
+  // 3.6 reAED count as 1 USDT, the fixed rate of the platform.
+  assert.deepEqual(['3600000000000000000', '900000000000000000', '36000000000000000000000'].map(amount => read([row('REAED', 18, amount), usdt]).funded), [106, 105.25, 10105]);
   for (const [why, assets] of Object.entries({
     'the same row once more': [reaed, usdt, usdt], 'a second row with another amount': [reaed, usdt, row('USDT', 6, '205000000')], 'the other asset once more': [reaed, reaed, usdt],
     'one asset twice and the other missing': [usdt, usdt], 'an asset nobody knows next to the two': [reaed, usdt, row('OTHER', 6, '1')],
@@ -460,10 +465,12 @@ test('revenue that is loading or failed says so, and failed revenue can be asked
   const waiting = open({ answers: { 'projects/p1/multichain/revenue': loading } });
   assert.equal(waiting.view.getByRole('status').textContent, 'Loading revenue…');
   assert.equal(facts(section(waiting.view, 'Revenue so far'))['Funded, all time'], '—');
+  absent(waiting.view.container.querySelector('.detail__say'), 'it is only on its way');
   cleanup();
   const { view, reloaded } = open({ answers: { 'projects/p1/multichain/revenue': failed('Revenue is unavailable right now.', revenue()) } });
   assert.deepEqual(Object.values(facts(section(view, 'Revenue so far'))).slice(0, 3), ['—', '—', '—'], 'not the last answer');
   assert.match(view.getByRole('alert').textContent, /Revenue is unavailable right now\./);
+  absent(view.container.querySelector('.detail__say'), 'one sentence about it is enough');
   fireEvent.click(view.getByRole('button', { name: 'Retry' }));
   assert.deepEqual(reloaded, ['projects/p1/multichain/revenue']);
 });

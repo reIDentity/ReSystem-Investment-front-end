@@ -122,9 +122,13 @@ test('the drawer holds exactly the blocks on sale, and stays shut until it may o
 
 // ---------- Shares drawn to scale ----------
 test('a few shares are drawn inside one block and more shares inside the whole project, always to scale', () => {
-  const { Holding, sharesPerBlock, blocksForSale, fitsInBlock } = blocks();
+  const { Holding, sharesPerBlock, blocksForSale, isCloseUp, holdingCaption } = blocks();
   assert.deepEqual([10000, 1000, 100, 50].map(sharesPerBlock), [100, 10, 1, 1]);
-  assert.deepEqual([[10000, 100], [10000, 101], [1000, 10], [1000, 11]].map(([total, shares]) => fitsInBlock(total, shares)), [true, false, true, false]);
+  assert.deepEqual([[10000, 100], [10000, 101], [1000, 10], [1000, 11], [100, 1], [100000, 1000], [200000, 1]].map(([total, shares]) => isCloseUp(total, shares)), [true, false, true, false, false, true, false]);
+  // One block looks like the whole project, so the line under it says which of the two it is.
+  assert.deepEqual([[10000, 4], [10000, 250], [250, 1], [100, 3], [200000, 1]].map(([total, shares]) => holdingCaption('IDOS', total, shares)), [
+    'A close look at one block: 1% of IDOS, or 100 shares.', 'All 100 blocks of IDOS. Each one is 100 shares.', 'A close look at one block: 1% of IDOS, or about 3 shares.',
+    'All 100 blocks of IDOS. Each one is 1 share.', 'All 100 blocks of IDOS. Each one is 2,000 shares.']);
   assert.deepEqual([[10000, 8000], [10000, 0], [10000, null], [1000, 1000], [1000, 1200]].map(([total, reserved]) => blocksForSale(total, reserved)), [20, 100, 100, 0, 0]);
   // Blocks that nothing can see are not drawn, so the colours are counted before the drawing is made.
   const colours = (total, shares) => {
@@ -168,6 +172,7 @@ test('the stepper only reports whole numbers inside its range, and can be empty 
   fireEvent.blur(input); assert.deepEqual(reported, [1992]); assert.equal(input.value, '1992');
   assert.equal(view.getByRole('button', { name: 'One share more' }).disabled, true);
   type('12a.5'); assert.equal(input.value, '125'); assert.equal(reported.at(-1), 125);
+  type('987654321'); assert.equal(input.value, '98765'); type('125'); // one digit more than fits is enough to say that it is too much
   type(''); fireEvent.blur(input); assert.equal(input.value, '125'); // leaving it empty keeps the last amount
   type('2'); fireEvent.click(view.getByRole('button', { name: 'One share more' })); assert.equal(reported.at(-1), 3);
   fireEvent.click(view.getByRole('button', { name: 'One share fewer' })); assert.equal(input.value, '2');

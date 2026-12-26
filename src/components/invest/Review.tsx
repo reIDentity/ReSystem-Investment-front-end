@@ -176,7 +176,7 @@ export function Review({ command, network, onClose, onSending, unit, payWith, re
     if (i + 1 < list.length) {
       setIndex(i + 1);
       void start(i + 1, list);
-    } else notify(list[i].command.type === "CLAIM" ? "Earnings claimed." : "Done. Your shares are in your wallet.", { kind: "success" });
+    } else notify(list[i].command.type === "CLAIM" ? "Earnings claimed." : "Done. Your shares are in your wallet.", { kind: "success", spoken: true });
   }
 
   /** Goes on with the step that stopped. */
@@ -289,8 +289,8 @@ export function Review({ command, network, onClose, onSending, unit, payWith, re
         </div>
       ) : finished ? (
         <div className="iv-review__state">
-          <div className="connect__art"><Blocks id={purchase ? "buy" : "claim"} cells={art.cells} yaw={art.yaw} pitch={art.pitch} tone={i => (i < art.accent ? "ink" : "white")} /></div>
           <p role="status"><strong>{purchase ? `All done. Your shares are in your reID wallet on ${network}.` : "Your earnings are on their way to your wallet."}</strong></p>
+          <div className="connect__art"><Blocks id={purchase ? "buy" : "claim"} cells={art.cells} yaw={art.yaw} pitch={art.pitch} tone={i => (i < art.accent ? "ink" : "white")} /></div>
           <Link className="btn btn--blue btn--wide" href={purchase ? "/invest/wallet" : "/invest/earnings"} onClick={() => onClose()}>{purchase ? "View my shares" : "View my earnings"}<Go /></Link>
           <div className="iv-review__pair">
             <Link className="btn btn--line" href="/invest/activity" onClick={() => onClose()}>Activity</Link>

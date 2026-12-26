@@ -128,7 +128,7 @@ function LinkActions({ code, link }: { code: string; link: string }) {
   const busy = useRef(false);
   useEffect(() => { if (!copied) return; const timer = setTimeout(() => setCopied(false), 2500); return () => clearTimeout(timer); }, [copied]);
   async function copy() {
-    try { await window.navigator.clipboard.writeText(link); setCopied(true); notify("Referral link copied to clipboard.", { kind: "success" }); }
+    try { await window.navigator.clipboard.writeText(link); setCopied(true); notify("Referral link copied to clipboard.", { kind: "success", spoken: true }); }
     catch { setCopied(false); notify("Clipboard access is unavailable. Select and copy the link shown."); }
   }
   async function share() {

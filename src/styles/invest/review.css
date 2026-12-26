@@ -15,7 +15,9 @@
 .iv-steps .is-waiting { color: var(--quiet); }
 .iv-review__state { display: grid; gap: 12px; }
 .iv-review__state strong { font-weight: 500; }
-.iv-review__state .connect__art .blocks { max-height: 200px; }
+.iv-review__state .connect__art .blocks { max-height: 120px; }
+/* The good news and the way on come first. Only a tall phone has room for the picture as well. */
+@media (max-width: 899px) and (max-height: 839px) { .iv-review__state .connect__art { display: none; } }
 .iv-review__state > [role="status"] { font: 500 1.25rem/1.25 var(--display); letter-spacing: -0.03em; }
 .iv-review__pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .iv-reid-mobile-qr { display: grid; justify-items: center; gap: 14px; padding: 18px; border-radius: var(--r); background: var(--surface); text-align: center; }
@@ -24,5 +26,6 @@
 @media (min-width: 900px) {
   /* A computer can show the code to a phone, so it comes before the browser. */
   .iv-review__approve .btn { order: 1; }
+  .iv-review__state .connect__art .blocks { max-height: 200px; }
   .iv-reid-mobile-qr img { width: 224px; }
 }

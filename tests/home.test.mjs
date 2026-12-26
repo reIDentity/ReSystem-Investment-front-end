@@ -172,6 +172,7 @@ test('an amount that could not be read is a dash with the reason, never a zero',
   cleanup();
   const some = home({ portfolio: loaded(portfolioOf(holding('p1', 'Synthetic Project', '3', [chain('bsc-testnet', '2', null, '0'), chain('tron-nile', '1', '9130000', '0')]))) }).view;
   assert.deepEqual([figure(some, 'Available to claim').value, figure(some, 'Available to claim').note], ['9.13 USDT', 'Some networks could not be read']);
+  assert.deepEqual(facts(section(some, 'Your holdings').querySelector('article')), { Shares: '3', 'To claim': '9.13 USDTSome networks could not be read', Claimed: '0 USDT' }, 'the card says the same as the total above it');
 });
 
 // ---------- Identity verification ----------

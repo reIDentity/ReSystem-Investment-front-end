@@ -47,15 +47,14 @@
 .iv-shot img { width: 100%; aspect-ratio: 4 / 3; border-radius: var(--r); background: var(--fill); object-fit: cover; }
 
 /* The reply */
-.iv-write { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 8px; }
+.iv-write { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; }
 .iv-write label, .iv-write .iv-textarea, .iv-write__image, .iv-write .fine { grid-column: 1 / -1; }
 .iv-write label { font-weight: 500; }
 .iv-write .iv-textarea { min-height: 104px; background: var(--canvas); }
 .iv-write .iv-textarea:disabled { color: var(--quiet); }
 .iv-write__image { display: flex; flex-wrap: wrap; align-items: center; column-gap: 14px; font-size: 0.9375rem; line-height: 1.4; }
 .iv-write__image span { min-width: 0; overflow-wrap: anywhere; }
-.iv-write .cell { width: 56px; height: 56px; }
-.iv-write .cell[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.iv-write .chip { min-height: 56px; }
 .iv-write .fine { order: 1; margin-top: 4px; }
 
 /* A new ticket */
@@ -83,7 +82,7 @@
   .iv-talk { min-height: 520px; margin-inline: 0; padding: 28px; border-radius: var(--r); }
   .iv-talk__head h2 { font-size: 1.75rem; }
   .iv-line p { max-width: min(80%, 38em); }
-  .iv-write { grid-template-columns: 56px minmax(0, 1fr) auto; margin-top: auto; }
+  .iv-write { grid-template-columns: auto minmax(0, 1fr) auto; margin-top: auto; }
   .iv-write .fine { order: 0; grid-column: auto; margin: 0; padding-inline: 8px 16px; }
 }
 @media (min-width: 900px) {

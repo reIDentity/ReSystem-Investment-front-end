@@ -4,8 +4,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { createPortal } from "react-dom";
 
 export type FeedbackKind = "success" | "error" | "info";
-export type FeedbackOptions = { kind?: FeedbackKind; title?: string };
-type Notice = { message: string; kind: FeedbackKind; version: number; scope: string; title?: string };
+/** `spoken`: the screen already says it where the investor is looking, so it is only read out. */
+export type FeedbackOptions = { kind?: FeedbackKind; title?: string; spoken?: boolean };
+type Notice = { message: string; kind: FeedbackKind; version: number; scope: string; title?: string; spoken?: boolean };
 type Feedback = {
   available: boolean;
   notice: Notice;
@@ -30,7 +31,7 @@ export function ActionFeedbackProvider({ children, scope = "" }: { children: Rea
   const body = useSyncExternalStore(subscribe, browserBody, serverBody);
   const notify = useCallback((message: string, options?: FeedbackOptions) => {
     setPaused(false);
-    setNotice(current => ({ message, kind: options?.kind ?? "error", version: current.version + 1, scope, title: options?.title }));
+    setNotice(current => ({ message, kind: options?.kind ?? "error", version: current.version + 1, scope, title: options?.title, spoken: options?.spoken }));
   }, [scope]);
   const clear = useCallback((message: string) => {
     setNotice(current => current.scope === scope && current.message === message ? { ...current, message: "" } : current);
@@ -48,7 +49,7 @@ export function ActionFeedbackProvider({ children, scope = "" }: { children: Rea
   // A native modal makes the rest of the page inert. Render inside the top
   // active dialog so the toast stays visible and its dismiss button works.
   const target = dialogs.at(-1) ?? body;
-  return <Context.Provider value={context}>{children}{target && notice.message ? createPortal(
+  return <Context.Provider value={context}>{children}{target && notice.message ? createPortal(notice.spoken ? <p className="sr-only" role="status" key={notice.version}>{notice.message}</p> :
     <div className={`action-toast action-toast-${notice.kind}`} key={notice.version}
       onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
       onFocusCapture={() => setPaused(true)} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPaused(false); }}>

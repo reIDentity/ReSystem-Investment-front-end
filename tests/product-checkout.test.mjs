@@ -153,14 +153,14 @@ test('a sold-out phase never asks for exactly zero shares', () => {
   assert.doesNotMatch(text(view), /Only 0|exactly 0/);
   assert.deepEqual(stops(view), [NOTHING_ON_SALE]);
   assert.equal(totalNote(view), 'Not on sale right now');
-  assert.equal(facts(view)['Left in this phase'], undefined);
+  assert.equal(facts(view)['Available at this price'], undefined);
   assert.deepEqual(quotes(), []);
 });
 
-test('a typed amount is a whole number of shares that is on sale; nothing else is priced or bought', () => {
+test('a typed amount is a whole number of shares that is on sale, no longer than the project is large; nothing else is priced or bought', () => {
   const { view, requested, quotes } = checkout();
   const whole = 'Enter a whole share quantity greater than zero.', most = 'Choose up to 100 shares.';
-  for (const [typed, shown, message] of [['', '', whole], ['0', '0', whole], ['007', '007', whole], ['1a2b', '12', null], ['-5', '5', null], ['101', '101', most], ['9'.repeat(30), '9'.repeat(18), most]]) {
+  for (const [typed, shown, message] of [['', '', whole], ['0', '0', whole], ['007', '007', whole], ['1a2b', '12', null], ['-5', '5', null], ['101', '101', most], ['9'.repeat(30), '9999', most]]) {
     requested.length = 0;
     type(view, typed);
     assert.equal(amount(view).value, shown, typed);
@@ -204,10 +204,13 @@ test('presets show which one is chosen and stop at what is left in the phase', (
   assert.equal(facts(view)['Minimum order'], undefined, 'a minimum of one share is not worth a line');
 });
 
-test('the drawing says how much of the project is chosen, and nothing while no amount can be bought', () => {
+test('the drawing says how much of the project is chosen and whether it shows one block or all of them, and nothing while no amount can be bought', () => {
   const { view } = checkout();
-  const art = () => view.container.querySelector('.iv-order__art');
+  const art = () => view.container.querySelector('.iv-order__art'), scale = () => view.container.querySelector('.iv-order__scale').textContent;
   assert.equal(art().getAttribute('aria-label'), '4 shares, 0.4% of Portal Project');
+  assert.equal(scale(), 'A close look at one block: 1% of Portal Project, or 10 shares.');
+  type(view, '11');
+  assert.equal(scale(), 'All 100 blocks of Portal Project. Each one is 10 shares.');
   type(view, '101');
   assert.equal(art().getAttribute('aria-label'), null);
   assert.equal(art().getAttribute('aria-hidden'), 'true');
@@ -304,7 +307,7 @@ test('with early access and the public sale both open, everything on screen belo
   const everyone = { number: 2, name: 'Public', blocks: '500', sold: '440', available: '60' };
   const both = extra => ({ phase: { ...everyone, ...extra }, supply: { sold: '440', available: '560', phases: [early, phaseOf({ ...everyone, ...extra })] } });
   const { view } = checkout(both());
-  assert.deepEqual(facts(view), { 'Price per share': '25 USDT', 'Left in this phase': '60 shares', 'Minimum order': '4 shares', 'Network fee': 'Extra, in BNB' });
+  assert.deepEqual(facts(view), { 'Price per share': '25 USDT', 'Available at this price': '60 shares', 'Minimum order': '4 shares', 'Network fee': 'Paid in addition, from your BNB balance' });
   assert.deepEqual(stops(view), [], 'nobody needs to be an HNI investor or approved for early access');
   assert.equal(buyButton(view).textContent, 'Buy 4 shares · 100 USDT');
   assert.equal(buyButton(view).disabled, false);
@@ -362,7 +365,7 @@ test('a phase whose dates cannot be read never counts as open', () => {
 // ---------- What it costs and how it is paid (Q7) ----------
 test('the price, what is left, the minimum, the fee and how long the price is held are said before Buy', () => {
   const { view } = checkout({ phase: { blocks: '2000', available: '1250' }, project: { maxFractions: '10000' }, supply: { maxFractions: '10000', available: '10000' } });
-  assert.deepEqual(facts(view), { 'Price per share': '25 USDT', 'Left in this phase': '1,250 shares', 'Minimum order': '4 shares', 'Network fee': 'Extra, in BNB' });
+  assert.deepEqual(facts(view), { 'Price per share': '25 USDT', 'Available at this price': '1,250 shares', 'Minimum order': '4 shares', 'Network fee': 'Paid in addition, from your BNB balance' });
   assert.equal(total(view), '100 USDT');
   assert.equal(totalNote(view), 'Price held for 45 s once sent to reID', 'the platform fixes the price when it gets the order, not before');
   assert.equal(explained(view), TWO_APPROVALS);
@@ -455,10 +458,10 @@ test('the first network with enough USDT is chosen until the investor picks one'
   assert.equal(network(view, 'BNB Smart Chain').checked, true);
   fireEvent.click(preset(view, '10'));
   assert.equal(network(view, 'Ethereum').checked, true, '250 USDT is only on Ethereum');
-  assert.equal(facts(view)['Network fee'], 'Extra, in ETH');
+  assert.equal(facts(view)['Network fee'], 'Paid in addition, from your ETH balance');
   fireEvent.click(network(view, 'TRON'));
   assert.equal(network(view, 'TRON').checked, true);
-  assert.equal(facts(view)['Network fee'], 'Extra, in TRX');
+  assert.equal(facts(view)['Network fee'], 'Paid in addition, from your TRX balance');
   assert.equal(buyButton(view).disabled, true);
   payWith(view, 'BNB / ETH / TRX');
   assert.equal(network(view, 'TRON').checked, true, 'changing what to pay with keeps the network');
@@ -488,7 +491,7 @@ test('large amounts keep every digit, and a small coin amount is never shown as 
   const huge = String(Number.MAX_SAFE_INTEGER); // The most shares a project page can count. Their price is far beyond a plain number.
   const { view } = checkout({ project: { maxFractions: huge, minBlocks: 1 }, supply: { maxFractions: huge, available: huge }, phase: { blocks: huge, available: huge, priceUsdtMicros: '1000001' }, balances: walletOf(holds(BNB, { usdt: `${huge}0000000` })), choice: { shares: huge } });
   assert.equal(buyButton(view).textContent, 'Buy 9,007,199,254,740,991 shares · 9,007,208,261,940,245.740991 USDT');
-  assert.equal(facts(view)['Left in this phase'], '9,007,199,254,740,991 shares');
+  assert.equal(facts(view)['Available at this price'], '9,007,199,254,740,991 shares');
   cleanup();
   const tiny = checkout({ quote: ({ quantity, asset, chain }) => ok({ chainId: chain.chainId, quantity, asset, symbol: 'BNB', decimals: 18, costAtomic: '400000000000', usdMicros: '250', validForSeconds: 45 }) });
   payWith(tiny.view, 'BNB');
@@ -577,7 +580,7 @@ test('a sale that could not be read is said to be unknown: no price, no stock, n
     assert.equal(explained(view), 'The sale could not be checked right now, so nothing can be bought.');
     assert.equal(total(view), '—');
     assert.equal(totalNote(view), 'The price could not be read');
-    assert.deepEqual(facts(view), { 'Price per share': '—', 'Minimum order': '4 shares', 'Network fee': 'Extra, in the network’s coin' });
+    assert.deepEqual(facts(view), { 'Price per share': '—', 'Minimum order': '4 shares', 'Network fee': 'Paid in addition, from your fee coin balance' });
     assert.ok(view.getByText('The networks could not be read right now.'));
     assert.ok(['1', '10', '50'].every(value => preset(view, value).disabled));
     assert.equal(more(view).disabled, true);
@@ -779,7 +782,7 @@ test("with the flag off and an older backend there is no referral line, code or 
   for (const name of ['Change', 'Add a referral code']) absent(view.queryByRole('button', { name }), name);
   absent(view.queryByText(KYC_NOTICE));
   assert.ok(view.getByText(TWO_APPROVALS));
-  assert.deepEqual(Object.keys(facts(view)), ['Price per share', 'Left in this phase', 'Network fee']);
+  assert.deepEqual(Object.keys(facts(view)), ['Price per share', 'Available at this price', 'Network fee']);
   fireEvent.click(buyButton(view));
   fireEvent.click(view.getByRole('button', { name: /^Send to reID/ }));
   await waitFor(() => assert.equal(calls.length > 0, true));
@@ -792,6 +795,7 @@ test('with the flag off, portal notices and the minimum appear only when the bac
   cleanup();
   const soon = checkout({ portal: false, project: { listingStatus: 'COMING_SOON' } });
   assert.ok(soon.view.getByText(COMING_SOON_NOTICE));
+  assert.deepEqual([COMING_SOON_NOTICE, KYC_NOTICE, HNI_NOTICE], ['This project is coming soon. Purchases open when it launches.', 'Complete identity verification in reID before buying.', 'This sale tier is open to approved HNI investors only.']);
   absent(soon.view.queryByRole('button', { name: /^Buy / }));
   cleanup();
   const minimum = checkout({ portal: false });

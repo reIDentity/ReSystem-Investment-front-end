@@ -91,6 +91,7 @@ test('every kind of entry has a plain name, and a kind this page does not know n
   await settled(view);
   assert.deepEqual(names(view), kinds.map(([, name]) => name));
   assert.doesNotMatch(view.container.textContent, /SOMETHING_NEW/);
+  assert.equal(view.container.querySelectorAll('[data-type="APPROVE_USDT"]').length, 1, 'the longest name gets a line of its own on a phone');
 });
 
 test('rows show the project, the network, whole shares and the amount, and leave out what is not known', async () => {

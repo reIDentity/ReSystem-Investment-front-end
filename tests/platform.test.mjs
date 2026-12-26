@@ -35,6 +35,16 @@ test('path traversal, admin routes, missing CSRF and oversized bodies cannot rea
  assert.equal((await proxyPlatform(request('multichain/transactions',{method:'POST',headers:{Origin:config.origin,'Content-Type':'application/json'},body:'{}'}),['multichain','transactions'],config,fetcher)).status,403);
  const huge=await proxyPlatform(request('multichain/transactions',{method:'POST',headers:{Origin:config.origin,'X-CSRF-Token':'csrf','Content-Type':'application/json'},body:'x'.repeat(65537)}),['multichain','transactions'],config,fetcher);assert.equal(huge.status,413);assert.equal(calls,0);
 });
+test('every request the pages make is let through, with nothing but the method they use',async()=>{
+ const used={GET:['auth/session','projects','projects/p1','projects/p1/supply','projects/p1/multichain-quote','projects/p1/multichain/revenue','chains','multichain/portfolio','multichain/wallet','multichain/activity','multichain/transactions/t1','support','support/t1','support/t1/attachments/a1/content','notifications','notification-preferences','email-notifications'],
+  POST:['auth/logout','auth/reid/device','auth/reid/device/poll','multichain/transactions','multichain/transactions/t1/submit','support','support/t1/messages','email-notifications/verification'],
+  PATCH:['notifications/read-all','notifications/n1/read','notification-preferences','email-notifications'],DELETE:['auth/reid/device','email-notifications']};
+ const portal={GET:['referral','referral/commissions'],POST:['referral/commissions/c1/choice']};
+ const ask=async(path,method,flag)=>{let asked='';const res=await proxyPlatform(request(path,method==='GET'?{}:{method,headers:{Origin:config.origin,'X-CSRF-Token':'csrf','Content-Type':'application/json'},body:'{}'}),path.split('/'),{...config,portal:flag},async url=>{asked=url;return path.endsWith('/content')?new Response('image',{headers:{'Content-Type':'image/webp'}}):Response.json({});});return [res.status,asked.replace(config.base,'')];};
+ for(const [method,paths]of Object.entries(used))for(const path of paths)assert.deepEqual(await ask(path,method,false),[200,path],`${method} ${path}`);
+ for(const [method,paths]of Object.entries(portal))for(const path of paths){assert.deepEqual(await ask(path,method,true),[200,path],`${method} ${path}`);assert.deepEqual(await ask(path,method,false),[404,''],`${method} ${path} without the portal`);}
+ for(const [method,path]of [['POST','projects'],['DELETE','multichain/transactions/t1'],['PATCH','support/t1'],['POST','chains'],['GET','multichain/transactions/t1/submit'],['GET','investors'],['GET','projects/p1/holders']])assert.deepEqual(await ask(path,method,true),[404,''],`${method} ${path}`);
+});
 test('email notification routes allow only investor status, toggles, removal and confirmation requests',async()=>{
  const seen=[];const fetcher=async(url,init)=>{seen.push(`${init.method} ${url}`);return Response.json({});};
  const change=(method,body)=>({method,headers:{Origin:config.origin,'X-CSRF-Token':'csrf','Content-Type':'application/json'},...(body?{body}:{})});

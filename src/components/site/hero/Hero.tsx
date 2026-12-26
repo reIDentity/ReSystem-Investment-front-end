@@ -45,11 +45,14 @@ export function Hero() {
       const w = stageEl.offsetWidth;
       const h = stageEl.offsetHeight;
       if (w >= 900) return { w, h, rest: { x: w * 0.47, y: h * 0.15, w: w * 0.48, h: h * 0.74 }, figure: { x: w * 0.45, y: h * 0.16, w: w * 0.5, h: h * 0.7 } };
+      const { offsetLeft: x, offsetTop: y, offsetWidth, offsetHeight } = slotEl;
+      // A phone held sideways has the place for it beside the words. Once the page moves, the header above it is gone.
+      if (x > w / 2) return { w, h, rest: { x, y, w: offsetWidth, h: offsetHeight }, figure: { x, y: 16, w: offsetWidth, h: y + offsetHeight - 16 } };
       const edge = w >= 600 ? w * 0.14 : 24;
       const from = 76;
       return {
         w, h,
-        rest: { x: edge, y: slotEl.offsetTop + 8, w: w - edge * 2, h: slotEl.offsetHeight - 26 },
+        rest: { x: edge, y: y + 8, w: w - edge * 2, h: offsetHeight - 26 },
         figure: { x: edge, y: from, w: w - edge * 2, h: captionsEl.offsetTop - from - 34 },
       };
     };

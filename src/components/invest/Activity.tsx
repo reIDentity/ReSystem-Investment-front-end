@@ -48,7 +48,7 @@ export function ActivityRow({ item, highlighted = false, dated = false }: { item
   const value = item.amountAtomic && item.decimals !== null && item.symbol ? amount(item.amountAtomic, item.decimals, item.symbol) : null;
   const shares = item.quantity ? formatShares(item.quantity, unitsPerBlockOf(item)) : null;
   return (
-    <li ref={row} className={highlighted ? "iv-act iv-you-row" : "iv-act"} data-status={item.status} aria-current={highlighted ? "true" : undefined}>
+    <li ref={row} className={highlighted ? "iv-act iv-you-row" : "iv-act"} data-type={item.type} data-status={item.status} aria-current={highlighted ? "true" : undefined}>
       <span className="iv-act__icon"><Pixel icon={type.icon} /></span>
       <div className="iv-act__what">
         <strong>{type.label}</strong>

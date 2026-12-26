@@ -304,8 +304,8 @@ test('every control has a name, and the privacy line belongs to the field', asyn
   const s = support(); await ready(s);
   assert.equal(document.getElementById(field(s).getAttribute('aria-describedby')).textContent, 'Keep passwords, recovery phrases and private keys out of messages. Images stay private to this ticket.');
   assert.equal(field(s).maxLength, 5000);
-  const pick = s.page.getByRole('button', { name: 'Attach private image' });
-  assert.deepEqual([pick.type, pick.getAttribute('aria-pressed'), pick.title], ['button', 'false', 'Attach a private PNG, JPEG or WebP image, up to 3 MB']);
+  const pick = s.page.getByRole('button', { name: 'Attach image' });
+  assert.deepEqual([pick.type, pick.textContent, pick.title], ['button', 'Attach image', 'Attach a private PNG, JPEG or WebP image, up to 3 MB'], 'a sign alone does not say what it adds');
   const files = s.page.getByLabelText('Choose private support image');
   assert.deepEqual([files.hidden, files.accept], [true, 'image/png,image/jpeg,image/webp']);
   let opened = 0; files.addEventListener('click', () => { opened++; });
@@ -513,7 +513,7 @@ test('a reply with an image is finished for its own ticket, also when another on
   const s = support({}, { write: async path => (path.endsWith('/messages') ? message.promise : { id: 'saved-image' }) }); await ready(s);
   type(s, 'Image for support'); attach(s, picture()); send(s);
   // Nothing about it can be changed while it is on its way.
-  assert.deepEqual(['Remove', 'Private image selected: receipt.png', 'Saving…'].map(name => s.page.getByRole('button', { name }).disabled), [true, true, true]);
+  assert.deepEqual(['Remove', 'Change image', 'Saving…'].map(name => s.page.getByRole('button', { name }).disabled), [true, true, true]);
   choose(s, /Case beta/); await ready(s);
   await act(async () => message.resolve({ id: 'saved-alpha-message' })); await settle();
   assert.deepEqual(s.sent.map(entry => entry.path), ['support/alpha/messages', 'support/alpha/messages/saved-alpha-message/attachments']);
@@ -535,11 +535,11 @@ test('Support can send an image on its own, shows the chosen file with Remove an
   assert.equal(button().disabled, true);
   attach(s, picture('synthetic-receipt.png'));
   assert.ok(s.page.getByText('Image: synthetic-receipt.png'));
-  const chosen = s.page.getByRole('button', { name: 'Private image selected: synthetic-receipt.png' });
-  assert.deepEqual([chosen.getAttribute('aria-pressed'), chosen.title], ['true', 'synthetic-receipt.png · private to this ticket']);
+  assert.equal(s.page.getByRole('button', { name: 'Change image' }).title, 'synthetic-receipt.png · private to this ticket');
   assert.deepEqual([button().disabled, field(s).required], [false, false]);
   choose(s, 'Remove');
   assert.ok(!s.page.queryByText('Image: synthetic-receipt.png'));
+  assert.ok(s.page.getByRole('button', { name: 'Attach image' }));
   assert.deepEqual([button().disabled, field(s).required], [true, true]);
   attach(s, picture('empty.png', 'image/png', 0));
   assert.deepEqual(errors(s), ['Choose an image no larger than 3 MB.']);
@@ -818,7 +818,7 @@ test('everything on this page is big enough to read and to tap (L5, L6)', () => 
   const size = (n, unit) => (unit === 'rem' ? n * 16 : Number(n));
   const sizes = [...css.matchAll(/font(?:-size)?: (?:[0-9]{3} )?(?:(?:min|clamp)\()?([0-9.]+)(px|rem)/g)].map(([, n, unit]) => size(n, unit));
   assert.ok(sizes.length > 8 && sizes.every(px => px >= 12), String(sizes));
-  for (const [selector, property] of [['.iv-write .cell', 'width'], ['.iv-write .cell', 'height'], ['.iv-line__images .iv-text-link', 'min-height'], ['.iv-write .iv-textarea', 'min-height'], ['.iv-ask .iv-textarea', 'min-height']]) {
+  for (const [selector, property] of [['.iv-write .chip', 'min-height'], ['.iv-line__images .iv-text-link', 'min-height'], ['.iv-write .iv-textarea', 'min-height'], ['.iv-ask .iv-textarea', 'min-height']]) {
     const line = css.split('\n').find(rule => rule.startsWith(`${selector} {`));
     const [, n, unit] = line.match(new RegExp(`[ ;]${property}: ([0-9.]+)(px|rem)`));
     assert.ok(size(n, unit) >= 44, `${selector} ${property}: ${n}${unit}`);

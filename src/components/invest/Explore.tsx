@@ -66,27 +66,28 @@ function Fact({ label, value, unit, className, children }: { label: string; valu
   );
 }
 
-/** How much of the open phase is left, or why there is nothing to count. */
+/** How many shares can be bought at the price above and how much of the project is sold, or why there is nothing to count. */
 function Left({ product: p, supply, sale, now, retry }: { product: SiteProduct; supply: ProjectSupplyResponse | null; sale: Sale; now: number; retry: () => void }) {
   // Early access and the public sale can both be open. The price above belongs to the one that sells, so its count does too.
   const read = supply ? currentPhase(supply, now) : undefined;
   const phase = p.phases.find(item => item.state === "open" && item.number === read?.number);
-  if (sale === "closed") return <div className="iv-offer__left"><dt>Sale</dt><dd className="iv-offer__words">Not on sale right now</dd></div>;
+  const sold = supply ? (Number(supply.sold) / p.total) * 100 : 0;
+  const progress = supply ? (
+    <dd className="fine iv-offer__sold">
+      <i aria-hidden="true">{sold ? <b style={{ "--sold": `${sold}%` } as CSSProperties} /> : null}</i>
+      <span>{percent(sold)} sold</span>{Number(supply.available) ? <span>{plural(Number(supply.available), "share")} left</span> : null}
+    </dd>
+  ) : null;
+  if (sale === "closed") return <div className="iv-offer__left"><dt>Sale</dt><dd className="iv-offer__words">Not on sale right now</dd>{progress}</div>;
   if (sale !== "open" || !phase || phase.left === null) return (
-    <Fact className="iv-offer__left" label="Left in this phase" value={null}>
+    <Fact className="iv-offer__left" label="Available at this price" value={null}>
       <dd className="fine">{sale === "loading" ? "Loading supply…" : <>Supply unavailable – <button type="button" className="iv-text-link" onClick={retry}>Retry</button></>}</dd>
     </Fact>
   );
-  // Read from the phase itself: shares held for a purchase that is not finished are neither left nor sold.
-  // More sold than are gone cannot be true, so then nothing is said about it.
-  const sold = read && Number(read.sold) <= phase.shares - phase.left ? (Number(read.sold) / phase.shares) * 100 : null;
   return (
-    <Fact className="iv-offer__left" label="Left in this phase" value={count(phase.left)} unit={`of ${plural(phase.shares, "share")}`}>
-      <dd className="fine iv-offer__sold">
-        <i aria-hidden="true">{sold ? <b style={{ "--sold": `${sold}%` } as CSSProperties} /> : null}</i>
-        {sold === null ? null : <span>{percent(sold)} sold</span>}
-        <span>{p.approval ? `${phase.name}, for approved ${phase.hni ? "HNI" : "early-access"} investors` : saleWords(p)}</span>
-      </dd>
+    <Fact className="iv-offer__left" label="Available at this price" value={count(phase.left)} unit={phase.left === 1 ? "share" : "shares"}>
+      {progress}
+      <dd className="fine">{p.approval ? `${phase.name}, for approved ${phase.hni ? "HNI" : "early-access"} investors` : saleWords(p)}</dd>
     </Fact>
   );
 }

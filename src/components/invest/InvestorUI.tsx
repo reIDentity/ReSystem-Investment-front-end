@@ -77,7 +77,7 @@ export function CopyButton({ value, children = "Copy address", copiedMessage = "
   return <button type="button" className={className} aria-live="polite" onClick={async () => {
     if (pending.current) return;
     pending.current = true;
-    try { await window.navigator.clipboard.writeText(value); setCopied(value); notify(copiedMessage, { kind: "success" }); }
+    try { await window.navigator.clipboard.writeText(value); setCopied(value); notify(copiedMessage, { kind: "success", spoken: true }); }
     catch { setCopied(null); notify(`Clipboard access is unavailable. Select and copy the ${label} shown.`); }
     finally { pending.current = false; }
   }}>{copied === value ? "Copied ✓" : children}</button>;

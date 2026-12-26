@@ -7,7 +7,7 @@ import { KYC_NOTICE, formatShares, totalShares, unitsPerBlockOf } from "@/lib/pl
 import type { Project } from "@/lib/platform/types";
 import { ART } from "@/lib/blocks";
 import { Blocks } from "../blocks/Blocks";
-import { Holding as HoldingArt, fitsInBlock, sharesPerBlock } from "../blocks/Holding";
+import { Holding as HoldingArt, isCloseUp, sharesPerBlock } from "../blocks/Holding";
 import { Go, Pixel } from "../blocks/Pixel";
 import { ActivityRow } from "./Activity";
 import { DataState, Figure, GoLink, Loading, NetworkPill, Panel, Tag, useVerification } from "./InvestorUI";
@@ -25,6 +25,9 @@ function Summary({ title, value, note, href, of }: { title: string; value: strin
   return <Link href={href} className="iv-kpi">{words(loading ? "Loading…" : note)}<strong className="num" aria-label={value === null || loading ? "Unavailable" : undefined}>{loading ? "—" : value ?? "—"}</strong><Pixel icon="arrow" /></Link>;
 }
 
+/** What was read of an amount. When a network is missing, the part that is known is still shown, and never as the whole. */
+const Read = ({ sum }: { sum: { total: bigint; complete: boolean } }) => (sum.complete || sum.total > 0n ? <>{usdtFigure(sum.total)} USDT{sum.complete ? null : <small>Some networks could not be read</small>}</> : <>—</>);
+
 function HoldingCard({ holding, project }: { holding: Holding; project?: Project }) {
   const claimable = claimableOf([holding]), claimed = claimedOf([holding]);
   const per = unitsPerBlockOf(holding);
@@ -32,12 +35,11 @@ function HoldingCard({ holding, project }: { holding: Holding; project?: Project
   const mine = Number(holding.totalShares) / per;
   const total = project && /^[1-9][0-9]*$/.test(project.maxFractions) ? Number(project.maxFractions) : null;
   const reserved = project?.reservedBlocks && /^[0-9]+$/.test(project.reservedBlocks) ? Number(project.reservedBlocks) : null;
-  const perBlock = total ? sharesPerBlock(total) : 1;
   return (
     <article className="iv-holding">
       <div className="iv-holding__art">
         {total ? <HoldingArt total={total} reserved={reserved} shares={mine} label={`${shares} of ${plural(total, "share")} of ${holding.title}`} /> : <Blocks shape="solid" yaw={40} />}
-        {total ? <p className="fine">{perBlock > 1 && fitsInBlock(total, mine) ? `One block is 1% of the project, or ${plural(perBlock, "share")}. Yours are blue.` : "The project in 100 blocks. Yours are blue."}</p> : null}
+        {total ? <p className="fine">{isCloseUp(total, mine) ? `One block is 1% of the project, or ${plural(sharesPerBlock(total), "share")}. Yours are blue.` : "The project in 100 blocks. Yours are blue."}</p> : null}
       </div>
       <div className="iv-holding__text">
         <header>
@@ -47,8 +49,8 @@ function HoldingCard({ holding, project }: { holding: Holding; project?: Project
         <p className="iv-holding__where">{holding.chains.map(c => networkName(c.network)).join(" · ")}</p>
         <dl className="facts">
           <div><dt>Shares</dt><dd>{shares}{total ? <small>{percent((mine / total) * 100)} of the project</small> : null}</dd></div>
-          <div><dt>To claim</dt><dd>{claimable.complete ? `${usdtFigure(claimable.total)} USDT` : "—"}</dd></div>
-          <div><dt>Claimed</dt><dd>{claimed.complete ? `${usdtFigure(claimed.total)} USDT` : "—"}</dd></div>
+          <div><dt>To claim</dt><dd><Read sum={claimable} /></dd></div>
+          <div><dt>Claimed</dt><dd><Read sum={claimed} /></dd></div>
         </dl>
         <div className="iv-holding__actions">
           <Link className="btn btn--line" href="/invest/earnings">My earnings</Link>
@@ -129,7 +131,7 @@ export function InvestorHome() {
           {items?.length ? <div className="iv-holdings">{items.map(holding => <HoldingCard key={holding.projectId} holding={holding} project={projects.get(holding.projectId)} />)}</div> : null}
         </Panel>
 
-        <Panel title={recent && recent.length === 0 ? "Get started" : "Recent activity"} action={recent?.length ? <Link className="chip" href="/invest/activity">See all activity</Link> : null}>
+        <Panel title={recent && recent.length === 0 ? "Get started" : "Recent activity"} action={recent?.length ? <Link className="chip" href="/invest/activity">See all<span className="sr-only"> activity</span></Link> : null}>
           {activity.isLoading ? <Loading>Loading your activity…</Loading> : <DataState error={activity.error} onRetry={() => void activity.mutate()} />}
           {recent && recent.length === 0 ? <GetStarted /> : null}
           {recent?.length ? <ul className="iv-acts">{recent.slice(0, 5).map(item => <ActivityRow key={item.id} item={item} dated />)}</ul> : null}

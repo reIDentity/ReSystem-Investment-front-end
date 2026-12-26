@@ -287,7 +287,7 @@ test('the engine rests while the hero is off screen, and leaving the page cleans
   assert.ok([...watchers, ...sizes].every(observer => !observer.nodes.length)); assert.equal(document.documentElement.dataset.tone, undefined); assert.equal(motion.size, 0);
 });
 
-test('the sculpture stands beside the words on a wide screen and between them on a small one, and a turned screen only measures again', async () => {
+test('the sculpture stands beside the words on a wide screen or a phone held sideways, and between them on an upright phone, and a turned screen only measures again', async () => {
   const s = await hero([idos()]), [engine] = engines, [stage, slot, captions] = ['stage', 'slot', 'captions'].map(name => s.at('top').querySelector(`.hero__${name}`));
   const size = (node, of) => { for (const [key, value] of Object.entries(of)) Object.defineProperty(node, key, { value, configurable: true }); };
   scrollHero(s, 0.39);
@@ -300,6 +300,11 @@ test('the sculpture stands beside the words on a wide screen and between them on
       if (w >= 900) assert.ok(x >= w * 0.45, `${name}: ${part} covers the words beside it`);
       else assert.ok(part === 'rest' ? y >= 280 && y + height <= h - 240 : y >= 60 && y + height <= h - 210, `${name}: ${part} covers the words around it`);
     }
+  }
+  // Held sideways, the page keeps a place beside the words. The sculpture fills it, and the room above once the header has gone.
+  for (const [w, h] of [[844, 390], [667, 331], [568, 320]]) {
+    const x = Math.round(w * 0.57), width = w - x - 20; size(stage, { offsetWidth: w, offsetHeight: h }); size(slot, { offsetLeft: x, offsetTop: 64, offsetWidth: width, offsetHeight: h - 150 }); size(captions, { offsetTop: 24 });
+    act(() => sizes.at(-1).changed()); assert.deepEqual(structuredClone(engine.options.layout()), { w, h, rest: { x, y: 64, w: width, h: h - 150 }, figure: { x, y: 16, w: width, h: h - 102 } }, `${w} x ${h}`);
   }
   assert.equal(engines.length, 1); assert.ok([...s.at('top').querySelectorAll('.hero__caption')][2].classList.contains('is-on')); // still at the same stop of the story
 });
@@ -599,6 +604,19 @@ test('controls are at least 44 pixels tall for a thumb', () => {
   for (const selector of ['.btn', '.chip', '.networks label', '.segmented label span', '.faq summary']) assert.match(rule(selector), /min-height:\s*\d+px/, selector);
   assert.match(rule('.dock nav a, .dock nav button'), /height: 60px/); assert.match(rule('.range input'), /height: 44px/);
   const close = [...rule('.cell').matchAll(/(?:width|height):\s*(\d+)px/g)].map(match => Number(match[1])); assert.ok(close.length >= 2 && close.every(size => size >= 44), `the close button of a sheet: ${close}`);
+});
+
+test('on a low screen a step of How it works is read to its end before the next one covers it', () => {
+  const [, rem] = rule('.how li').match(/position: sticky; top: min\(0px, 100svh - ([\d.]+)rem\)/); // 634px is the tallest step, at 320 pixels wide
+  assert.ok(Number(rem) * 16 >= 634, `${rem}rem`);
+});
+
+test('the page ends above the dock, also when that shows an offer', () => {
+  const dashboard = readFileSync(new URL('../src/styles/invest/shell.css', import.meta.url), 'utf8');
+  for (const [selector, media] of [[':root:has(.dock[data-offer]) .foot', '899px'], [':root:has(.dock--app[data-offer]) .iv-page', '1119px']])
+    assert.ok(css.includes(`@media (max-width: ${media}) { ${selector} { --dock: calc(134px + max(12px, env(safe-area-inset-bottom))); } }`), selector);
+  assert.match(rule('.dock nav a, .dock nav button'), /height: 60px/); // and 62 more for the offer, with 12 below
+  assert.match(rule('.foot'), /var\(--dock\)/); assert.match(dashboard, /\.iv-page \{[^}]*var\(--dock\)/);
 });
 
 test('a finger on a picture still scrolls the page, and the head of a sheet can be pulled', () => {

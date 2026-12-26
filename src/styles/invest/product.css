@@ -13,14 +13,15 @@
 /* Checkout */
 .iv-buy { margin-top: 44px; padding-block: 34px 40px; background: var(--fill); scroll-margin-top: 0; }
 .iv-buy__grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; margin-top: 18px; }
-.iv-order { display: grid; grid-template: "total total" auto "step art" auto "chips chips" auto "error error" auto / auto minmax(0, 1fr); align-items: end; gap: 0 12px; padding: 18px; border-radius: var(--r); background: var(--surface); container-type: inline-size; }
+.iv-order { display: grid; grid-template: "total total" auto "step art" auto "scale scale" auto "chips chips" auto "error error" auto / auto minmax(0, 1fr); align-items: end; gap: 0 12px; padding: 18px; border-radius: var(--r); background: var(--surface); container-type: inline-size; }
 .iv-order__total { grid-area: total; min-width: 0; }
 .iv-order .iv-figure { font-size: min(4.5rem, calc((100cqi - 5rem) / (var(--n) * 0.56))); }
 .iv-order__total[aria-busy="true"] .iv-figure { opacity: 0.45; }
 .iv-order__total .fine { min-height: 1.45em; margin-top: 8px; }
 .iv-order .stepper { grid-area: step; }
 .iv-order__art.blocks { grid-area: art; justify-self: end; width: auto; max-width: 100%; height: 124px; margin-top: -4px; }
-.iv-order .chips { grid-area: chips; margin-top: 14px; }
+.iv-order__scale { grid-area: scale; margin-top: 12px; }
+.iv-order .chips { grid-area: chips; margin-top: 12px; }
 .iv-order .chip { flex: 1; }
 .chip:disabled { opacity: 0.4; cursor: default; }
 .iv-order__error { grid-area: error; margin-top: 14px; }
@@ -28,7 +29,7 @@
 .iv-pay { display: grid; gap: 14px; min-width: 0; }
 .iv-buy .segmented { background: #dcdcd3; }
 .iv-pay__networks > div { position: relative; }
-.iv-pay__networks label { min-height: 64px; line-height: 1.35; font-weight: 500; }
+.iv-pay__networks label { min-height: 64px; padding-block: 9px; line-height: 1.35; font-weight: 500; }
 .iv-pay__networks small { font-weight: 400; }
 .iv-pay__networks div:has(.chip) label { padding-right: 104px; }
 .iv-pay__networks .chip { position: absolute; top: 10px; right: 10px; }
@@ -43,7 +44,15 @@
 .iv-product__detail { gap: 48px; width: 100%; max-width: 1600px; margin-inline: auto; padding: 44px var(--edge) 0; }
 .iv-product__detail > div { display: grid; gap: 40px; min-width: 0; }
 .iv-product__detail > .iv-product__revenue { gap: 14px; }
-.iv-yours__claim { display: flex; align-items: center; gap: 14px; text-align: right; }
+.iv-yours__claim { display: flex; flex: none; align-items: center; gap: 14px; text-align: right; }
+.iv-yours__claim b, .iv-keep { white-space: nowrap; }
+
+@media (max-width: 359px) {
+  /* Four digits leave no room for the drawing beside them. */
+  .iv-order { grid-template: "total total" auto "art art" auto "scale scale" auto "step step" auto "chips chips" auto "error error" auto / auto minmax(0, 1fr); }
+  .iv-order__art.blocks { justify-self: center; margin-top: 12px; }
+  .iv-order .stepper { justify-self: center; margin-top: 14px; }
+}
 
 @media (min-width: 700px) {
   .iv-product__intro { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; align-items: start; }
@@ -57,9 +66,10 @@
   .iv-product__intro .facts { margin-top: 32px; }
   .iv-buy { margin-top: 72px; padding-block: 72px 80px; }
   .iv-buy__grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: clamp(32px, 5vw, 80px); align-items: start; margin-top: 34px; }
-  .iv-order { grid-template: "total total" auto "art art" 1fr "step chips" auto "error error" auto / auto minmax(0, 1fr); padding: 32px; min-height: 560px; }
+  .iv-order { grid-template: "total total" auto "art art" 1fr "scale scale" auto "step chips" auto "error error" auto / auto minmax(0, 1fr); padding: 32px; min-height: 560px; }
   .iv-order .iv-figure { font-size: min(7rem, calc((100cqi - 5rem) / (var(--n) * 0.56))); }
   .iv-order__art.blocks { justify-self: center; align-self: center; height: clamp(240px, 24vw, 340px); margin: 28px 0; }
+  .iv-order__scale { margin: 0 0 24px; text-align: center; }
   .iv-order .chips { justify-self: end; margin-top: 0; }
   .iv-order .chip { flex: none; min-width: 56px; min-height: 48px; }
   .iv-order .stepper input { font-size: 2.25rem; }

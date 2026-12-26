@@ -40,6 +40,10 @@
 .iv-card { padding: 20px; border-radius: var(--r); background: var(--surface); }
 .iv-action-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .iv-text-link { font-weight: 500; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
+/* A link within a sentence is as tall to the finger as a button. This does not move the lines around it. */
+:where(a.iv-text-link) { padding-block: 13px; }
+a.iv-text-link:focus-visible { outline-offset: -8px; }
+:where(.invest) h3 { text-wrap: balance; }
 button.iv-text-link { min-height: 44px; margin-block: -10px; }
 
 .iv-tag { display: inline-flex; align-items: center; flex: none; min-height: 28px; padding: 0 10px; border-radius: 3px; font-size: 0.875rem; font-weight: 500; line-height: 1.1; white-space: nowrap; }
@@ -93,7 +97,7 @@ button.iv-text-link { min-height: 44px; margin-block: -10px; }
 .iv-opening .blocks { width: min(56vw, 240px); margin-bottom: 12px; }
 .iv-opening .waiting { display: flex; align-items: center; gap: 12px; font-weight: 500; }
 
-/* One message at a time, above the dock. A phone's sheet keeps its buttons at the foot, so there it comes in at the top. */
+/* One message at a time, above the dock. A phone's sheet keeps its buttons at the foot, so there it comes in below the title and the way out. */
 .action-toast { position: fixed; z-index: 60; left: 50%; bottom: calc(var(--dock) + max(20px, env(safe-area-inset-bottom))); display: flex; align-items: flex-start; gap: 12px; width: min(100% - 24px, 420px); max-height: 60dvh; overflow-y: auto; padding: 12px 6px 14px 16px; border-radius: 8px; background: var(--ink); color: #fff; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12), 0 16px 32px -14px rgb(16 17 19 / 0.55); transform: translateX(-50%); animation: toast 0.45s var(--ease); font-size: 0.9375rem; line-height: 1.4; text-align: left; }
 @keyframes toast { from { opacity: 0; transform: translate(-50%, 24px); } }
 .action-toast > div { flex: 1; min-width: 0; padding-block: 2px; }
@@ -104,7 +108,9 @@ button.iv-text-link { min-height: 44px; margin-block: -10px; }
 .action-toast-error .action-toast-icon { background: #c8371f; }
 .action-toast button { flex: none; width: 44px; height: 44px; margin: -6px 0; font-size: 1.375rem; line-height: 1; }
 .action-toast :focus-visible { outline-color: #fff; outline-offset: -4px; }
-dialog .action-toast { top: max(12px, env(safe-area-inset-top)); bottom: auto; animation-name: toast-top; }
+dialog .action-toast { top: 86px; bottom: auto; animation-name: toast-top; }
+@media (max-height: 500px) { dialog .action-toast { top: 68px; } }
+@media (min-width: 900px) { dialog .action-toast { top: 12px; } }
 @keyframes toast-top { from { opacity: 0; transform: translate(-50%, -24px); } }
 
 @media (max-width: 1119px) {

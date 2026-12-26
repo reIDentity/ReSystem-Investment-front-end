@@ -81,8 +81,9 @@ test('a project says what decides: whether it can be bought, its price, its yiel
   assert.deepEqual(facts(solar), {
     'Price per share': '25 USDT',
     'Indicative yield': '10–30% | a year, not guaranteed',
-    'Left in this phase': '350 of 600 shares | 41.67% soldSeed, open to everyone',
+    'Available at this price': '350 shares | 25% sold650 shares left | Seed, open to everyone',
   });
+  assert.equal(solar.querySelector('.iv-offer__sold b').style.getPropertyValue('--sold'), '25%');
   assert.doesNotMatch(solar.textContent, /Reserved|issued|BNB · Ethereum · TRON|You own|Min\./i);
   assert.deepEqual(asked.filter(([path]) => path.endsWith('/supply'))[0], ['projects/p1/supply', 60000]);
 });
@@ -202,7 +203,7 @@ test('a sale for approved investors says so instead of calling itself public', (
     const article = offer(view, name);
     assert.equal(tag(article).textContent, 'Approval needed');
     assert.equal(tag(article).className, 'iv-tag iv-tag-amber');
-    assert.match(facts(article)['Left in this phase'], new RegExp(`Seed, for approved ${who} investors$`));
+    assert.match(facts(article)['Available at this price'], new RegExp(`Seed, for approved ${who} investors$`));
     assert.doesNotMatch(article.textContent, /Public sale open|open to everyone/);
     assert.equal(blue(article), 35);
   }
@@ -212,28 +213,37 @@ test('a sale that is closed, sold out or not started says so, never "0 left"', (
   const states = { Closed: [phase({ status: 'CLOSED' })], 'Sold out': [phase({ sold: '600', available: '0' })], Waiting: [phase({ status: 'DRAFT', sold: '0', available: '600' })] };
   const words = { Closed: 'Sales closed', 'Sold out': 'Sold out', Waiting: 'Sales not started' };
   const ids = Object.fromEntries(Object.keys(states).map((name, i) => [name, `p${i + 1}`]));
-  const { view } = one(Object.entries(ids).map(([name, id]) => project(id, name)), { supplies: Object.fromEntries(Object.entries(ids).map(([name, id]) => [id, { data: supply(id, { phases: states[name], ...(name === 'Waiting' ? { sold: '0', available: '900' } : {}) }) }])) });
+  const counts = { Closed: {}, 'Sold out': { sold: '900', available: '0' }, Waiting: { sold: '0', available: '900' } };
+  const said = { Closed: '25% sold650 shares left', 'Sold out': '90% sold', Waiting: '0% sold900 shares left' };
+  const { view } = one(Object.entries(ids).map(([name, id]) => project(id, name)), { supplies: Object.fromEntries(Object.entries(ids).map(([name, id]) => [id, { data: supply(id, { phases: states[name], ...counts[name] }) }])) });
   for (const name of Object.keys(states)) {
     const article = offer(view, name);
     assert.equal(tag(article).textContent, words[name]);
     assert.equal(tag(article).className, 'iv-tag iv-tag-neutral');
-    assert.equal(facts(article).Sale, 'Not on sale right now');
+    assert.equal(facts(article).Sale, `Not on sale right now | ${said[name]}`);
+    assert.equal(article.querySelector('.iv-offer__sold b') === null, name === 'Waiting');
     assert.equal(blue(article), 0);
     assert.equal(within(article).getByRole('img').getAttribute('aria-label'), `${name}, drawn as 100 blocks`);
-    assert.doesNotMatch(article.textContent, /\b0 |Left in this phase|on sale now/);
+    assert.doesNotMatch(article.textContent, /\b0 |Available at this price|on sale now/);
   }
 });
 
 test('shares held for a purchase that is not finished are neither left nor sold', () => {
   const { view } = one([project('p1', 'Solar')], { supplies: { p1: { data: supply('p1', { sold: '60', pendingReservations: '40', available: '800', phases: [phase({ sold: '60', reserved: '40', available: '500' })] }) } } });
-  assert.equal(facts(offer(view, 'Solar'))['Left in this phase'], '500 of 600 shares | 10% soldSeed, open to everyone');
-  assert.equal(offer(view, 'Solar').querySelector('.iv-offer__sold b').style.getPropertyValue('--sold'), '10%');
+  assert.equal(facts(offer(view, 'Solar'))['Available at this price'], '500 shares | 6% sold800 shares left | Seed, open to everyone');
+  assert.equal(offer(view, 'Solar').querySelector('.iv-offer__sold b').style.getPropertyValue('--sold'), '6%');
 });
 
-test('more sold than are gone cannot be true, so no percentage and no bar is shown', () => {
-  const { view } = one([project('p1', 'Solar')], { supplies: { p1: { data: supply('p1', { phases: [phase({ sold: '700' })] }) } } });
-  assert.equal(facts(offer(view, 'Solar'))['Left in this phase'], '350 of 600 shares | Seed, open to everyone');
-  assert.equal(offer(view, 'Solar').querySelector('.iv-offer__sold b'), null);
+test('more sold than are gone cannot be true, so nothing is counted and nothing is said to be on sale', () => {
+  const { view } = one([project('p1', 'Solar')], { supplies: { p1: { data: supply('p1', { sold: '251' }) } } });
+  assert.equal(tag(offer(view, 'Solar')).textContent, 'Sales status unavailable');
+  assert.equal(facts(offer(view, 'Solar'))['Available at this price'], '— | Supply unavailable – Retry');
+  assert.equal(offer(view, 'Solar').querySelector('.iv-offer__sold'), null);
+});
+
+test('one share is one share, and a project with a single share left says so', () => {
+  const { view } = one([project('p1', 'Solar')], { supplies: { p1: { data: supply('p1', { sold: '899', available: '1', phases: [phase({ blocks: '900', sold: '899', available: '1' })] }) } } });
+  assert.equal(facts(offer(view, 'Solar'))['Available at this price'], '1 share | 89.9% sold1 share left | Seed, open to everyone');
 });
 
 test('with early access and the public sale both open, every figure belongs to the public one, which is the one that sells', () => {
@@ -244,14 +254,14 @@ test('with early access and the public sale both open, every figure belongs to t
     const solar = offer(view, 'Solar');
     assert.equal(tag(solar).textContent, 'Public sale open');
     assert.equal(facts(solar)['Price per share'], '25 USDT');
-    assert.equal(facts(solar)['Left in this phase'], '200 of 400 shares | 50% soldPublic, open to everyone');
+    assert.equal(facts(solar)['Available at this price'], '200 shares | 25% sold650 shares left | Public, open to everyone');
     assert.equal(blue(solar), 20);
     cleanup();
   }
   // Once the public phase is sold out nothing can be bought, whatever early access has left.
   const { view } = one([project('p1', 'Solar')], { supplies: { p1: { data: supply('p1', { sold: '450', available: '450', phases: [early, { ...open, sold: '400', available: '0' }] }) } } });
   assert.equal(tag(offer(view, 'Solar')).textContent, 'Sold out');
-  assert.equal(facts(offer(view, 'Solar')).Sale, 'Not on sale right now');
+  assert.equal(facts(offer(view, 'Solar')).Sale, 'Not on sale right now | 45% sold450 shares left');
   assert.equal(blue(offer(view, 'Solar')), 0);
 });
 
@@ -259,7 +269,7 @@ test('a sale that cannot be read shows dashes and Retry, and reads only that pro
   const { view, again } = one([project('p1', 'Solar'), project('p2', 'Grid')], { supplies: { p1: { error: new Error('offline'), data: supply('p1') } } });
   const solar = offer(view, 'Solar');
   assert.equal(tag(solar).textContent, 'Sales status unavailable');
-  assert.deepEqual(facts(solar), { 'Price per share': '—', 'Indicative yield': '10–30% | a year, not guaranteed', 'Left in this phase': '— | Supply unavailable – Retry' });
+  assert.deepEqual(facts(solar), { 'Price per share': '—', 'Indicative yield': '10–30% | a year, not guaranteed', 'Available at this price': '— | Supply unavailable – Retry' });
   assert.equal(within(solar).getAllByLabelText('Unavailable').length, 2);
   assert.equal(blue(solar), 0);
   assert.doesNotMatch(solar.textContent, /\b0\b|25 USDT|350/);
@@ -278,7 +288,7 @@ test('while a sale is read the project is already there, without a figure', () =
   const { view } = one([project('p1', 'Solar', 'Finance', { indicativeYieldBps: null, indicativeYieldMaxBps: null })], { supplies: { p1: { isLoading: true } } });
   const solar = offer(view, 'Solar');
   assert.equal(tag(solar).textContent, 'Checking sales…');
-  assert.deepEqual(facts(solar), { 'Price per share': '—', 'Indicative yield': 'Not set', 'Left in this phase': '— | Loading supply…' });
+  assert.deepEqual(facts(solar), { 'Price per share': '—', 'Indicative yield': 'Not set', 'Available at this price': '— | Loading supply…' });
   assert.equal(within(solar).queryByRole('button'), null);
 });
 

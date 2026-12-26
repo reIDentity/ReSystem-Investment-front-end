@@ -9,7 +9,7 @@ export function Stepper({ value, min = 1, max, onChange, label }: { value: numbe
   const [draft, setDraft] = useState<string | null>(null);
   const text = draft ?? String(value);
   const type = (raw: string) => {
-    const digits = raw.replace(/\D/g, "").slice(0, 15);
+    const digits = raw.replace(/\D/g, "").slice(0, String(max).length + 1);
     const n = Number(digits);
     if (digits && n >= min && n <= max) { setDraft(null); onChange(n); }
     else setDraft(digits);

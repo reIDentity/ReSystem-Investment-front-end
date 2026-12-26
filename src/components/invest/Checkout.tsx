@@ -8,7 +8,7 @@ import { BUY_BLOCK_LABELS, buyBlock, currentPhase, EARLY_ACCESS_NOTICE, earlyAcc
 import { COMING_SOON_NOTICE, HNI_NOTICE, isComingSoon, KYC_NOTICE, lowestQuantity, meetsMinimum, minimumBlocks, purchaseNotice } from "@/lib/platform/portal";
 import type { Project } from "@/lib/platform/types";
 import { parseReferralCode, readReferralCookie } from "@/lib/referral-link";
-import { Holding } from "../blocks/Holding";
+import { Holding, holdingCaption } from "../blocks/Holding";
 import { Go, Pixel } from "../blocks/Pixel";
 import { Segmented } from "../blocks/Segmented";
 import { DataState, Figure, GoLink } from "./InvestorUI";
@@ -172,9 +172,10 @@ export function Checkout({ project: p, supply: s, chains, now, shares: askedShar
           <p className="fine">{q ? [asset === "NATIVE" ? `${digitsOf("USDT", q.usdMicros, 6)} USDT at today's rate` : null, hold ? `Price held for ${hold} once sent to reID` : null].filter(Boolean).join(" · ") || "Confirmed price" : waitingForPrice ? "Checking the price…" : quote.error ? "The price could not be confirmed" : saleLimit === null ? "The price could not be read" : saleLimit === 0n ? "Not on sale right now" : "Choose how many shares"}</p>
         </div>
         {drawing}
+        <p className="fine iv-order__scale">{holdingCaption(p.title, total, chosen)}</p>
         <div className="stepper" role="group" aria-label="Number of shares">
           <button type="button" className="cell" aria-label="Decrease share quantity" disabled={!valid || BigInt(quantity) <= lowest} onClick={() => adjust(-1n)}><Pixel icon="minus" /></button>
-          <input type="text" inputMode="numeric" autoComplete="off" aria-label="Share quantity" aria-invalid={error ? true : undefined} aria-describedby={error ? problem : undefined} value={quantity} style={{ width: `${Math.max(2, quantity.length) + 0.8}ch` }} onChange={event => setQuantity(event.target.value.replace(/\D/g, "").slice(0, 18))} />
+          <input type="text" inputMode="numeric" autoComplete="off" aria-label="Share quantity" aria-invalid={error ? true : undefined} aria-describedby={error ? problem : undefined} value={quantity} style={{ width: `${Math.max(2, quantity.length) + 0.8}ch` }} onChange={event => setQuantity(event.target.value.replace(/\D/g, "").slice(0, p.maxFractions.length))} />
           <button type="button" className="cell" aria-label="Increase share quantity" disabled={!valid || saleLimit === null || BigInt(quantity) >= saleLimit} onClick={() => adjust(1n)}><Pixel icon="plus" /></button>
         </div>
         <div className="chips" role="group" aria-label="Quick amounts">
@@ -205,10 +206,10 @@ export function Checkout({ project: p, supply: s, chains, now, shares: askedShar
 
         <dl className="facts">
           <div><dt>Price per share</dt><dd>{sharePrice === null ? "—" : `${digitsOf("USDT", sharePrice, 6)} USDT`}</dd></div>
-          {remaining !== null && saleLimit ? <div><dt>Left in this phase</dt><dd>{shares(remaining)}</dd></div> : null}
+          {remaining !== null && saleLimit ? <div><dt>Available at this price</dt><dd>{shares(remaining)}</dd></div> : null}
           {minBlocks > 1 ? <div><dt>Minimum order</dt><dd>{plural(minBlocks, "share")}</dd></div> : null}
           {current?.whitelist ? <div><dt>Early access</dt><dd>{earlyAccess === undefined ? "Checked with the price" : earlyAccess ? "You are approved" : "Not approved yet"}</dd></div> : null}
-          <div><dt>Network fee</dt><dd>Extra, in {chain?.nativeSymbol ?? "the network’s coin"}</dd></div>
+          <div><dt>Network fee</dt><dd>Paid in addition, from your {chain?.nativeSymbol ?? "fee coin"} balance</dd></div>
           {cookieCode && !editingCode ? <div><dt>Referral code</dt><dd>{cookieCode} <button type="button" className="iv-text-link" onClick={() => setTypedCode(cookieCode)}>Change</button></dd></div> : null}
         </dl>
         {editingCode ? <label className="iv-field">Referral code<input className="iv-input" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={16} value={typedCode} onChange={event => setTypedCode(event.target.value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 16))} /></label> : null}
@@ -219,7 +220,7 @@ export function Checkout({ project: p, supply: s, chains, now, shares: askedShar
         <div className="iv-pay__go">
           {resume}
           {stop ? <p className="note" id={help}>{stop}</p> : null}
-          <button type="button" className="btn btn--blue btn--wide" disabled={!canBuy} aria-describedby={[short && lack, noFee && fee, help].filter(Boolean).join(" ")} onClick={buy}>{block && saleLimit !== 0n ? BUY_BLOCK_LABELS[block] : q && valid ? `Buy ${sharesText} · ${cost} ${symbol}` : "Buy shares"}<Go /></button>
+          <button type="button" className="btn btn--blue btn--wide" disabled={!canBuy} aria-describedby={[short && lack, noFee && fee, help].filter(Boolean).join(" ")} onClick={buy}>{block && saleLimit !== 0n ? BUY_BLOCK_LABELS[block] : q && valid ? <span>Buy {sharesText} · <span className="iv-keep">{cost} {symbol}</span></span> : "Buy shares"}<Go /></button>
           {stop ? null : <p className="fine" id={help}>{asset === "USDT" ? "You'll approve in reID. Paying with USDT needs two approvals: a USDT spending approval, then the purchase." : "You'll approve the purchase in reID."}</p>}
           <p className="fine">Returns depend on future revenue. Review the exact transaction before signing.</p>
         </div>

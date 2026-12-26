@@ -47,7 +47,7 @@ function referrals({ summary = loaded(verified), ledger = listOf(), pages = {}, 
   const answers = { referral: summary, 'referral/commissions': ledger, ...pages }, asked = new Set(), calls = [], notices = [];
   const page = clientRenderer({
     './PlatformProvider': { useResource: path => { asked.add(path); return answers[path]; }, usePlatform: () => ({ live: true, approvalOrigin: reid }) },
-    '../ActionFeedback': { useActionFeedback: () => ({ notify(message, options) { notices.push([message, options?.kind]); }, registerDialog: () => () => {} }) },
+    '../ActionFeedback': { useActionFeedback: () => ({ notify(message, options) { notices.push([message, options?.kind, ...(options?.spoken ? ['spoken'] : [])]); }, registerDialog: () => () => {} }) },
     '@/lib/platform/client': { api: async (path, options) => { calls.push([path, options]); return api(path, options); } },
     'next/link': link,
     ...mocks,
@@ -96,7 +96,7 @@ test('Copy link is the main action, and Share link opens the phone share sheet',
   fireEvent.click(buttons[0]);
   await view.findByRole('button', { name: 'Copied ✓' });
   assert.deepEqual(clipboard, [LINK]);
-  assert.deepEqual(notices, [['Referral link copied to clipboard.', 'success']]);
+  assert.deepEqual(notices, [['Referral link copied to clipboard.', 'success', 'spoken']]);
 });
 
 test('Share link copies the link where there is no share sheet or it fails, and a cancelled share does nothing', async () => {
@@ -105,7 +105,7 @@ test('Share link copies the link where there is no share sheet or it fails, and 
   fireEvent.click(bare.view.getByRole('button', { name: 'Share link' }));
   await bare.view.findByRole('button', { name: 'Copied ✓' });
   assert.deepEqual(clipboard, [LINK]);
-  assert.deepEqual(bare.notices, [['Referral link copied to clipboard.', 'success']]);
+  assert.deepEqual(bare.notices, [['Referral link copied to clipboard.', 'success', 'spoken']]);
   cleanup();
   shareSheet(async () => { throw Object.assign(new Error('cancelled'), { name: 'AbortError' }); });
   const cancelled = referrals();
@@ -127,7 +127,7 @@ test('Copy code copies only the code, and without clipboard access the page says
   fireEvent.click(view.getByRole('button', { name: 'Copy code' }));
   await view.findByRole('button', { name: 'Copied ✓' });
   assert.deepEqual(clipboard, ['ABCD2345']);
-  assert.deepEqual(notices, [['Referral code copied to clipboard.', 'success']]);
+  assert.deepEqual(notices, [['Referral code copied to clipboard.', 'success', 'spoken']]);
   cleanup();
   delete window.navigator.clipboard;
   const without = referrals();

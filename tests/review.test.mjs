@@ -88,7 +88,7 @@ function review({ command = BUY, resources = {}, answer = async () => intent('t1
   const known = { chains: ok(chains), 'multichain/wallet': ok(holds('1000000000', '1000')), 'multichain/portfolio': ok(holdings()), ...resources };
   const { Review } = clientRenderer({
     './PlatformProvider': { usePlatform: () => ({ approvalOrigin, user: { id: 'u1', name: 'Synthetic QA', wallet } }), useResource: path => (path ? known[path] : ok(undefined)) },
-    '../ActionFeedback': { useActionFeedback: () => ({ notify: (message, options) => notices.push([message, options?.kind]), registerDialog: () => () => {} }) },
+    '../ActionFeedback': { useActionFeedback: () => ({ notify: (message, options) => notices.push([message, options?.kind, ...(options?.spoken ? ['spoken'] : [])]), registerDialog: () => () => {} }) },
     './platform/ReidMobile': { ReidApprovalQr: ({ url }) => React.createElement('img', { alt: 'Approval QR', 'data-url': url }) },
     './Modal': { Modal }, 'next/link': link, '@/lib/platform/client': { PlatformError, api }, ...mocks,
   }, {}, clock ?? {}).load('src/components/invest/Review.tsx');
@@ -115,7 +115,7 @@ function project({ listingStatus = 'LIVE', portfolio = { wallet, tronWallet: nul
       usePlatform: () => ({ user: { id: 'u1', name: 'Synthetic QA', wallet, kycStatus: 'approved' }, live: true, portal: true, approvalOrigin, session: null }),
       useResource: path => ({ ...ok(!path ? undefined : path.includes('/multichain-quote?') ? priced(path) : resources[path]), mutate: async () => { reloaded.push(path); } }),
     },
-    '../ActionFeedback': { useActionFeedback: () => ({ notify: (message, options) => notices.push([message, options?.kind]), registerDialog: () => () => {} }) },
+    '../ActionFeedback': { useActionFeedback: () => ({ notify: (message, options) => notices.push([message, options?.kind, ...(options?.spoken ? ['spoken'] : [])]), registerDialog: () => () => {} }) },
     './platform/ReidMobile': { ReidApprovalQr: () => null },
     './Modal': { Modal }, './Shell': { useDockOffer() {} }, 'next/link': link, '@/lib/platform/client': { PlatformError, api }, ...mocks,
   }, {}, clock ?? {}).load('src/components/invest/Product.tsx');
@@ -455,7 +455,7 @@ test('buying with USDT adds the one-time spending approval by itself, then buys'
   await clock.tick();
   await waitFor(() => assert.ok(view.getByText('All done. Your shares are in your reID wallet on TRON.')));
   assert.deepEqual(steps(view), [['done', 'USDT spending approval (step 1)', 'Done'], ['done', 'Buy 1 share', 'Done']]);
-  assert.deepEqual(notices, [['Done. Your shares are in your wallet.', 'success']]);
+  assert.deepEqual(notices, [['Done. Your shares are in your wallet.', 'success', 'spoken']]);
   const keys = sent().filter(call => call.path === 'multichain/transactions').map(call => call.key);
   assert.equal(new Set(keys).size, 3, 'every request has a key of its own');
 });
@@ -521,7 +521,7 @@ test('a waiting request is asked about every four seconds until its end, and a f
   absent(view.queryByRole('link', { name: 'Continue in your browser' }));
   await clock.tick();
   assert.ok(view.getByText(/All done\./));
-  assert.deepEqual(notices, [['Done. Your shares are in your wallet.', 'success']]);
+  assert.deepEqual(notices, [['Done. Your shares are in your wallet.', 'success', 'spoken']]);
   assert.equal(clock.polls().length, 0, 'nothing is asked after the end');
 });
 
@@ -575,7 +575,7 @@ test('a slow answer is not asked for twice, so the next step starts once and the
   await clock.tick();
   await act(async () => { for (const answer of answers.splice(0)) answer(intent('buy-1', 'CONFIRMED')); });
   assert.ok(view.getByText(/All done\./));
-  assert.deepEqual(notices, [['Done. Your shares are in your wallet.', 'success']]);
+  assert.deepEqual(notices, [['Done. Your shares are in your wallet.', 'success', 'spoken']]);
 });
 
 test('an answer that arrives after the review was closed starts nothing', async () => {
@@ -692,6 +692,7 @@ test('success for a purchase offers View my shares, Activity and Close', async (
   const { view, closed } = review({ answer: async () => intent('t3', 'INDEXED') });
   send(view);
   await waitFor(() => assert.equal(view.getByRole('status').textContent, 'All done. Your shares are in your reID wallet on BNB Smart Chain.'));
+  assert.ok(view.getByRole('status').compareDocumentPosition(view.container.querySelector('.connect__art')) & window.Node.DOCUMENT_POSITION_FOLLOWING, 'the words come before the picture');
   assert.equal(view.getByRole('link', { name: 'View my shares' }).getAttribute('href'), '/invest/wallet');
   assert.equal(view.getByRole('link', { name: 'Activity' }).getAttribute('href'), '/invest/activity');
   assert.equal(view.getByRole('dialog').dataset.guarded, 'false');
@@ -720,7 +721,7 @@ test('a claim shows its amount and network, needs the fee coin, and ends on the 
   await clock.tick();
   assert.equal(funded.view.getByRole('status').textContent, 'Your earnings are on their way to your wallet.');
   assert.equal(funded.view.getByRole('link', { name: 'View my earnings' }).getAttribute('href'), '/invest/earnings');
-  assert.deepEqual(funded.notices, [['Earnings claimed.', 'success']]);
+  assert.deepEqual(funded.notices, [['Earnings claimed.', 'success', 'spoken']]);
 });
 
 test('a claim keeps showing its own amount once the balance is empty', async () => {
@@ -890,7 +891,7 @@ test('a request that was picked up again and ended is no longer offered', async 
   state = 'CONFIRMED';
   await clock.tick();
   assert.ok(view.getByText(/All done\./));
-  assert.deepEqual(notices, [['Done. Your shares are in your wallet.', 'success']]);
+  assert.deepEqual(notices, [['Done. Your shares are in your wallet.', 'success', 'spoken']]);
   press(view, 'Close');
   assert.equal(waitingNote(view), null);
 });

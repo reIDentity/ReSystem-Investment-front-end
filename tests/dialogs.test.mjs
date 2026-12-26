@@ -333,7 +333,7 @@ const clipboard = writeText => Object.defineProperty(window.navigator, 'clipboar
 
 test('Copy says it worked only for the value that was copied, and a refusal says what to do instead', async () => {
   const time = stopwatch(), notices = [], written = []; let release;
-  const { CopyButton } = clientRenderer({ '../ActionFeedback': { useActionFeedback: () => ({ notify: (message, options) => notices.push([message, options?.kind ?? 'error']) }) }, './PlatformProvider': {}, 'next/link': link }, {}, time.clock, frames).load('src/components/invest/InvestorUI.tsx');
+  const { CopyButton } = clientRenderer({ '../ActionFeedback': { useActionFeedback: () => ({ notify: (message, options) => notices.push([message, options?.kind ?? 'error', ...(options?.spoken ? ['spoken'] : [])]) }) }, './PlatformProvider': {}, 'next/link': link }, {}, time.clock, frames).load('src/components/invest/InvestorUI.tsx');
   clipboard(async value => { written.push(value); await new Promise(resolve => { release = resolve; }); });
   const view = render(h(CopyButton, { value: user.wallet })), button = view.getByRole('button', { name: 'Copy address' });
   fireEvent.click(button); fireEvent.click(button);
@@ -342,7 +342,7 @@ test('Copy says it worked only for the value that was copied, and a refusal says
   await act(async () => release());
   assert.equal(button.textContent, 'Copied ✓');
   assert.equal(button.getAttribute('aria-live'), 'polite');
-  assert.deepEqual(notices, [['Address copied to clipboard.', 'success']]);
+  assert.deepEqual(notices, [['Address copied to clipboard.', 'success', 'spoken']], 'the button says "Copied" itself');
   view.rerender(h(CopyButton, { value: `0x${'2'.repeat(40)}` }));
   assert.equal(button.textContent, 'Copy address', 'another address has not been copied');
   view.rerender(h(CopyButton, { value: user.wallet }));

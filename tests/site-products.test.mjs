@@ -382,7 +382,12 @@ test('confirmed revenue is listed with a link to every deposit, and missing reve
   const s = page([open()]), section = s.view.getByRole('heading', { name: 'Revenue so far' }).closest('section');
   assert.deepEqual(['Funded, all time', 'Funded, last 30 days', 'Claimed by holders', 'Indicative yield'].map(name => fact(section, name)), ['$8.00', '$8.00', '$1.00', 'Not set']);
   assert.deepEqual([...section.querySelectorAll('ul a')].map(a => a.getAttribute('href')), [2, 1].map(n => `https://testnet.bscscan.com/tx/${hash(n)}`));
-  assert.match(text(section), /25 Dec, 08:00 UTC/); assert.match(text(section), /not a guaranteed return/); cleanup();
+  assert.match(text(section), /25 Dec, 08:00 UTC/); assert.match(text(section), /not a guaranteed return/); assert.equal(section.querySelector('.detail__say'), null); cleanup();
   const unread = page([row(project(A, 'IDOS'), supply(A))]).view.getByRole('heading', { name: 'Revenue so far' }).closest('section');
-  assert.equal(unread.querySelectorAll('[aria-label="Unavailable"]').length, 3); assert.doesNotMatch(text(unread), /\$/);
+  assert.equal(unread.querySelectorAll('[aria-label="Unavailable"]').length, 3); assert.doesNotMatch(text(unread), /\$/); cleanup();
+  // In words too: nothing was paid, it could not be read, or nothing can have been paid yet.
+  const none = { totals: { ...revenue(A).totals, fundedUsdtMicros: '0', claimedUsdtMicros: '0', unclaimedUsdtMicros: '0', last30DaysUsdtMicros: '0' }, chains: [], days: revenue(A).days.map(day => ({ ...day, usdtMicros: '0' })), payments: [] };
+  for (const [item, words] of [[row(project(A, 'IDOS'), supply(A), revenue(A, none)), 'No revenue paid yet.'], [row(project(A, 'IDOS'), supply(A)), 'We couldn’t load revenue right now.'], [row(project(A, 'IDOS', { listingStatus: 'COMING_SOON' }), supply(A)), undefined]]) {
+    assert.equal(page([item]).view.getByRole('heading', { name: 'Revenue so far' }).closest('section').querySelector('.detail__say')?.textContent, words); cleanup();
+  }
 });

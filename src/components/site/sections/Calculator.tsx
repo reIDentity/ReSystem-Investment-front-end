@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
-import { Holding, fitsInBlock, sharesPerBlock } from "@/components/blocks/Holding";
+import { Holding, holdingCaption, sharesPerBlock } from "@/components/blocks/Holding";
 import { Go } from "@/components/blocks/Pixel";
 import { Segmented } from "@/components/blocks/Segmented";
 import { Stepper } from "@/components/blocks/Stepper";
@@ -84,7 +84,6 @@ export function Calculator() {
 
   const { min, max } = shareRange(p);
   const perBlock = sharesPerBlock(p.total);
-  const each = `${p.total % 100 ? "about " : ""}${plural(perBlock, "share")}`;
   const share = (shares / p.total) * 100;
   const presets = [1, 10, perBlock, Math.round(p.total / 20)].filter((n, i, all) => n >= min && n < max && all.indexOf(n) === i);
   const summary = `${plural(shares, "share")}, ${percent(share)} of ${p.name}`;
@@ -96,9 +95,7 @@ export function Calculator() {
         {head}
         <figure className="calc__art">
           <Holding total={p.total} reserved={p.reserved} shares={shares} label={summary} />
-          <figcaption>{perBlock > 1 && fitsInBlock(p.total, shares)
-            ? `A close look at one block: 1% of ${p.name}, or ${each}.`
-            : `All 100 blocks of ${p.name}. Each one is ${each}.`}</figcaption>
+          <figcaption>{holdingCaption(p.name, p.total, shares)}</figcaption>
         </figure>
 
         <div className="calc__panel">
